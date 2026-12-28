@@ -25,13 +25,13 @@ function metric(i, time) {
     ...(i === 5
       ? {}
       : {
-          ping_ct: 25 + Math.round(12 * Math.sin(n)),
-          ping_cm: 41 + Math.round(14 * Math.sin(n + 2)),
-          ping_cu: 32 + Math.round(16 * Math.cos(n + 2)),
+          ping_ct: +(24 + 6 * Math.sin(n * 0.7) + 3 * Math.cos(n * 1.6)).toFixed(1),
+          ping_cm: +(45 + 9 * Math.sin(n * 0.6 + 2) + 4 * Math.cos(n * 1.3)).toFixed(1),
+          ping_cu: +(34 + 8 * Math.cos(n * 0.8 + 2) + 5 * Math.sin(n * 1.2)).toFixed(1),
           ping_bd: false,
           loss_ct: 0,
-          loss_cm: 0,
-          loss_cu: null,
+          loss_cm: +(Math.max(0, Math.sin(n * 0.64) - 0.48) ** 2 * 5).toFixed(2),
+          loss_cu: +(Math.max(0, Math.cos(n * 0.43) - 0.4) ** 2 * 2).toFixed(2),
           disk: { read_bps: 5000 + 2200 * Math.cos(n), write_bps: 3500 + 1300 * Math.sin(n) },
         }),
   }

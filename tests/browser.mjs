@@ -128,10 +128,16 @@ async function run({
         data.servers[0].ping = [
           { ts: 1, ct: null, cu: 0, cm: false },
           { ts: 2, ct: 12, cu: 0, cm: false },
+          { ts: 6, ct: null, cu: 40, cm: false },
+          { ts: 9, ct: 23, cu: 0, cm: false },
         ]
       }
-      if (path === '/api/history/all')
+      if (path === '/api/history/all') {
         data = data.map((r) => ({ ...r, gpu_info: JSON.stringify([{ id: '1', name: 'GPU A', info: 18 }]) }))
+        data[30].ping_ct = null
+        data[31].ping_ct = false
+        data.at(-1).loss_cu = null
+      }
       if (!data) errors.push('unexpected path ' + path)
       send(data)
     })
@@ -281,6 +287,10 @@ async function run({
     assert.equal(challenges, turn ? 1 : 0)
     assert.equal(subs[0].length, 6)
     assert.equal(await page.locator('.mini').count(), turn ? 0 : 1)
+    if (!turn) {
+      assert.equal(await page.locator('.mini svg circle').count(), 2)
+      assert.match(await page.locator('.mini svg g path').last().getAttribute('d'), /^M.*C.*C/)
+    }
     await page.locator('.input input').fill('香港')
     await page.waitForFunction(() => document.querySelectorAll('.server').length === 1)
     await page.locator('.input input').fill('')
@@ -301,6 +311,18 @@ async function run({
       '/api/server?id=node-0',
     ])
     const text = await page.locator('.charts').innerText()
+    const latency = page.locator('.charts article').filter({ hasText: '网络延迟' })
+    const loss = page.locator('.charts article').filter({ hasText: '丢包率' })
+    const stroke = await latency.locator('svg g path').first().getAttribute('d')
+    assert.equal(stroke.match(/M/g).length, 2)
+    assert.ok(stroke.includes('C') && !stroke.includes('L'))
+    const area = await latency.locator('svg > path').first().getAttribute('d')
+    assert.equal(area.match(/Z/g).length, 2)
+    const zeroLoss = await loss.locator('svg g path').first().getAttribute('d')
+    const zeroY = [...zeroLoss.matchAll(/,([\d.]+)/g)].map(([, y]) => Number(y))
+    assert.deepEqual([...new Set(zeroY)], [128])
+    await latency.locator('svg').hover()
+    assert.equal(await latency.locator('circle[stroke]').count(), 3)
     assert.ok(
       text.includes('超时') && text.includes('0%') && text.includes('GPU A') && !text.includes('BGP'),
       text,
