@@ -77,7 +77,7 @@ export function response(url) {
   if (path === '/api/config')
     return {
       version: 'Demo',
-      site_title: 'Animal Island · 动物小岛',
+      site_title: 'Animal Island · 动森小岛',
       is_public: true,
       authorization: false,
       turnstile_enabled: false,

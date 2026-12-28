@@ -1,12 +1,12 @@
 # cf-server-monitor-theme-animal-island
 
-**Animal Island · 动物小岛** 是一款基于 [Animal Island UI](https://github.com/guokaigdg/animal-island-ui) 的动物森友会风格 [CF-Server-Monitor](https://github.com/huilang-me/CF-Server-Monitor) 第三方主题。
+**Animal Island · 动森小岛** 是一款基于 [Animal Island UI](https://github.com/guokaigdg/animal-island-ui) 的动物森友会风格 [CF-Server-Monitor](https://github.com/huilang-me/CF-Server-Monitor) 第三方主题。
 
 > 集合啦！我的服务器们！
 
 **主题地址**　[https://github.com/yundabei/cf-server-monitor-theme-animal-island/tree/dist](https://github.com/yundabei/cf-server-monitor-theme-animal-island/tree/dist)
 
-![Animal Island · 动物小岛首页，使用本地演示数据](docs/dashboard.png)
+![Animal Island · 动森小岛首页，使用本地演示数据](docs/dashboard.png)
 
 [手机端](docs/mobile.png) · [服务器详情](docs/detail.png) · [深色模式](docs/night.png)
 
