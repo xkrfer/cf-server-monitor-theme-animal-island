@@ -47,6 +47,9 @@ export function showTip(target, props, update = false) {
     document.addEventListener('keydown', escape)
   }
   const box = target.getBoundingClientRect()
+  const center = (box.left + box.right) / 2
+  const room = Math.min(center, document.documentElement.clientWidth - center)
+  host.style.setProperty('--tip-center-width', Math.max(0, 2 * (room - 8)) + 'px')
   let placement = props.placement
   if (box.top < 80) placement = placement.replace('top', 'bottom')
   if (box.bottom > innerHeight - 80) placement = placement.replace('bottom', 'top')

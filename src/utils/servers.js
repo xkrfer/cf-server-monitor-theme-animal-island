@@ -1,5 +1,34 @@
 import { parseExpiry, remainingValue } from './billing.js'
 
+// Only shorten recognised distributions. Custom OS labels can contain meaningful numbers.
+const osNames = [
+  [/^Debian\b/i, 'Debian'],
+  [/^Ubuntu\b/i, 'Ubuntu'],
+  [/^Alpine\b/i, 'Alpine'],
+  [/^CentOS\b/i, 'CentOS'],
+  [/^Rocky Linux\b/i, 'Rocky'],
+  [/^AlmaLinux\b/i, 'AlmaLinux'],
+  [/^(?:Red Hat Enterprise Linux|RHEL)\b/i, 'RHEL'],
+  [/^Oracle Linux\b/i, 'Oracle Linux'],
+  [/^Fedora\b/i, 'Fedora'],
+  [/^Arch Linux\b/i, 'Arch'],
+  [/^openSUSE\b/i, 'openSUSE'],
+  [/^Amazon Linux\b/i, 'Amazon Linux'],
+  [/^Linux Mint\b/i, 'Mint'],
+  [/^Gentoo\b/i, 'Gentoo'],
+  [/^Armbian\b/i, 'Armbian'],
+  [/^Proxmox\b/i, 'Proxmox'],
+  [/^FreeBSD\b/i, 'FreeBSD'],
+  [/^macOS\b/i, 'macOS'],
+  [/^(?:Microsoft )?Windows\b/i, 'Windows'],
+]
+
+export function shortOsName(os) {
+  if (typeof os !== 'string') return ''
+  const name = os.trim()
+  return osNames.find(([pattern]) => pattern.test(name))?.[1] ?? name
+}
+
 export function portraitIndex(id) {
   let hash = 0
   for (const c of String(id)) hash = (Math.imul(hash, 31) + c.codePointAt(0)) >>> 0

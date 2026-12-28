@@ -4,7 +4,7 @@ import { t, localeInfo, sites } from '../utils/config'
 import { probeTime } from '../utils/probes'
 import { bytes, mb, pct, num, valid, uptime, osIcon, online, nodes, probe, present, level } from '../utils/metrics'
 import { useNearScreen } from '../composables/nearScreen'
-import { portraitIndex } from '../utils/servers'
+import { portraitIndex, shortOsName } from '../utils/servers'
 import Plot from './Plot.vue'
 import Billing from './Billing.vue'
 const p = defineProps({ s: Object, site: Object, compact: Boolean, detail: Boolean })
@@ -12,6 +12,8 @@ const card = ref()
 const near = useNearScreen(card, p.detail)
 const portraits = import.meta.glob('../assets/friend*.webp', { eager: true, import: 'default' })
 const portrait = computed(() => portraits['../assets/friend' + portraitIndex(p.s.id) + '.webp'])
+const os = computed(() => typeof p.s.os === 'string' ? p.s.os.trim() : '')
+const osName = computed(() => p.detail ? os.value : shortOsName(os.value))
 const detailStatus = ref(false)
 watchEffect((cleanup) => {
   if (!p.detail) return
@@ -98,8 +100,10 @@ const to = computed(() => ({
           </Tip>
           <span v-else-if="s.region" class="region" :title="s.region">{{ s.region }}</span>
           <span v-if="s.server_group" class="grp">{{ s.server_group }}</span>
-          <img v-if="s.os" class="os" alt="" :src="site.base + '/os-icons/' + osIcon(s.os)" />
-          <span>{{ s.os }}</span>
+          <Tip v-if="os" class="os-info" :text="detail ? '' : os" :touch="detail ? undefined : 'hold'">
+            <img class="os" alt="" :src="site.base + '/os-icons/' + osIcon(os)" />
+            <span class="os-name">{{ osName }}</span>
+          </Tip>
         </div>
       </div>
       <span class="badge"><i class="dot"></i>{{ up ? t('在线', 'Online') : t('离线', 'Offline') }}</span>

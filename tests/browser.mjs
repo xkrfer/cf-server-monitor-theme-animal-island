@@ -48,6 +48,7 @@ async function run({
   touch = false,
   liveProbes = false,
   features = false,
+  osLabels = false,
   slow = false,
   brokenAsset = '',
 }) {
@@ -163,6 +164,7 @@ async function run({
       if (path === '/api/servers') {
         if (slow) await pause(500)
         data.sysConfig.show_three_net_details = !turn
+        if (osLabels) data.servers[3].os = 'Microsoft Windows Server 2022 Datacenter (Build 20348.1)'
         if (!multi) {
           data.servers[1].traffic_calc_type = 'ul'
           data.servers[2].traffic_calc_type = 'dl'
@@ -320,6 +322,45 @@ async function run({
       return
     }
     await page.locator('.connection.live').waitFor()
+    if (osLabels) {
+      const full = 'Debian GNU/Linux 12 (bookworm)'
+      const card = page.locator('a.server[href="#/server/node-1"]')
+      const label = card.locator('.os-name')
+      await label.waitFor()
+      assert.deepEqual(await page.locator('.grid .os-name').allTextContents(), [
+        'Ubuntu', 'Debian', 'Ubuntu', 'Windows', 'Debian', 'Ubuntu',
+      ])
+      await label.hover()
+      const tip = card.locator('.os-info [role=tooltip][aria-hidden=false]')
+      await tip.waitFor()
+      assert.equal(await tip.innerText(), full)
+      assert.ok(await tip.locator('svg path[stroke]').count())
+      await page.mouse.move(1, 1)
+      await tip.waitFor({ state: 'detached' })
+      await page.setViewportSize({ width: 320, height: 800 })
+      const windows = page.locator('a.server[href="#/server/node-3"] .os-info')
+      await windows.hover()
+      const longTip = windows.locator('[role=tooltip][aria-hidden=false]')
+      await longTip.filter({ hasText: 'Build 20348.1' }).waitFor()
+      const bounds = await longTip.boundingBox()
+      assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320)
+      await page.setViewportSize({ width: 1360, height: 900 })
+      await page.getByRole('button', { name: '列表视图' }).click()
+      await page.locator('.cards.list').waitFor()
+      assert.equal(await label.textContent(), 'Debian')
+      await card.locator('img.os').hover()
+      await tip.filter({ hasText: full }).waitFor()
+      await page.locator('.input input').fill('bookworm')
+      await page.waitForFunction(() => document.querySelectorAll('a.server').length === 1)
+      await card.locator('h2').click()
+      const detail = page.locator('.detail .os-name')
+      assert.equal(await detail.textContent(), full)
+      await page.setViewportSize({ width: 320, height: 800 })
+      assert.ok(
+        await detail.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight),
+      )
+      return
+    }
     if (features) {
       const cards = page.locator('a.server')
       const card = (i) => page.locator('a.server[href="#/server/node-' + i + '"]')
@@ -396,17 +437,22 @@ async function run({
         await page.locator(visible).filter({ hasText: expected }).first().waitFor()
         assert.equal(page.url(), origin + '/#/')
       }
-      const gauge = card.locator('.gauge').first()
-      await gauge.scrollIntoViewIfNeeded()
-      const box = await gauge.boundingBox()
       const cdp = await ctx.newCDPSession(page)
-      await cdp.send('Input.dispatchTouchEvent', {
-        type: 'touchStart', touchPoints: [{ x: box.x + 20, y: box.y + 10 }],
-      })
-      await card.locator('.gauges ' + visible).filter({ hasText: 'AMD EPYC' }).waitFor()
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-      await pause(200)
-      assert.equal(page.url(), origin + '/#/')
+      for (const [selector, expected] of [
+        ['.gauge', 'AMD EPYC'],
+        ['.os-info', 'Ubuntu 24.04.2 LTS'],
+      ]) {
+        const target = card.locator(selector).first()
+        await target.scrollIntoViewIfNeeded()
+        const box = await target.boundingBox()
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchStart', touchPoints: [{ x: box.x + 20, y: box.y + 10 }],
+        })
+        await card.locator(visible).filter({ hasText: expected }).waitFor()
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        await pause(200)
+        assert.equal(page.url(), origin + '/#/')
+      }
       await card.locator('h2').tap()
       await page.waitForURL('**/#/server/node-0')
       return
@@ -744,6 +790,7 @@ try {
       console.log('PASS', priv ? 'private' : 'public', turn ? 'Turnstile' : 'no Turnstile')
     }
   for (const opts of [
+    { osLabels: true },
     { features: true },
     { configRetry: true },
     { configRetry: true, multi: true },

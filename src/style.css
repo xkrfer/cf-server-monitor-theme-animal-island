@@ -510,7 +510,8 @@ h2 {
 }
 .meta {
   color: var(--animal-text-color-secondary);
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px 6px;
   font-size: 13px;
   margin-top: 3px;
   font-weight: 700;
@@ -526,7 +527,22 @@ h2 {
   width: 15px;
   height: 15px;
   object-fit: contain;
-  margin-left: 3px;
+}
+.os-info {
+  gap: 5px;
+  max-width: 100%;
+}
+.os-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.details .os-name,
+.os-info [role='tooltip'] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.os-info [role='tooltip'] {
+  max-width: min(280px, var(--tip-center-width));
 }
 .badge {
   padding: 4px 10px;

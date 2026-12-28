@@ -1,8 +1,30 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseExpiry, remainingValue, expiryStage } from '../src/utils/billing.js'
-import { sortCards, portraitIndex } from '../src/utils/servers.js'
+import { sortCards, portraitIndex, shortOsName } from '../src/utils/servers.js'
 import { appendProbes, probeTime } from '../src/utils/probes.js'
+
+test('OS labels omit versions and codenames while preserving unknown systems', () => {
+  for (const [raw, expected] of [
+    ['Debian GNU/Linux 12 (bookworm)', 'Debian'],
+    ['Debian GNU/Linux 13 (trixie)', 'Debian'],
+    ['Alpine Linux v3.23', 'Alpine'],
+    ['Ubuntu 24.04.2 LTS', 'Ubuntu'],
+    ['Ubuntu 22.04', 'Ubuntu'],
+    ['CentOS Stream 9', 'CentOS'],
+    ['Fedora Linux 42 (Server Edition)', 'Fedora'],
+    ['Rocky Linux 9.6 (Blue Onyx)', 'Rocky'],
+    ['AlmaLinux 9.5 (Teal Serval)', 'AlmaLinux'],
+    ['Red Hat Enterprise Linux 9.5 (Plow)', 'RHEL'],
+    ['Oracle Linux Server 9.5', 'Oracle Linux'],
+    ['Microsoft Windows Server 2012 R2 Standard', 'Windows'],
+    ['Microsoft Windows 11 Pro', 'Windows'],
+    ['Arch Linux', 'Arch'],
+    ['自定义 2026 (Debian 12)', '自定义 2026 (Debian 12)'],
+    [null, ''],
+    ['  ', ''],
+  ]) assert.equal(shortOsName(raw), expected)
+})
 
 test('expiry warning boundaries include exactly seven days and three days', () => {
   const day = 86400000

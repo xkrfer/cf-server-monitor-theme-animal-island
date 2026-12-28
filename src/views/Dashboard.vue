@@ -3,7 +3,7 @@ import { computed, ref, toRefs, watch } from 'vue'
 import { t, sites, primary, layout, jwt, filters } from '../utils/config'
 import { list, saveLayout } from '../utils/api'
 import { useFeed } from '../composables/live'
-import { sortCards } from '../utils/servers'
+import { shortOsName, sortCards } from '../utils/servers'
 import Overview from '../components/Overview.vue'
 import ServerCard from '../components/ServerCard.vue'
 
@@ -47,16 +47,17 @@ const groups = computed(() => [
 watch(groups, (items) => {
   if (!items.some((g) => g.key === group.value)) group.value = '*'
 })
-const filtered = computed(() =>
-  cards.value.filter(
-    ({ s }) =>
-      (group.value === '*' || s.server_group === group.value) &&
-      [s.name, s.os, s.region, s.server_group, s.tags]
-        .join(' ')
-        .toLowerCase()
-        .includes(needle.value.trim().toLowerCase()),
-  ),
-)
+const filtered = computed(() => {
+  const query = needle.value.trim().toLowerCase()
+  return cards.value.filter(({ s }) => {
+    if (group.value !== '*' && s.server_group !== group.value) return false
+    if (!query) return true
+    return [s.name, s.os, shortOsName(s.os), s.region, s.server_group, s.tags]
+      .join(' ')
+      .toLowerCase()
+      .includes(query)
+  })
+})
 const shown = computed(() => sortCards(filtered.value, sort.value, descending.value, sortTime.value))
 const loadingList = computed(
   () => !sites.some((s) => s.list) && !sites.some((s) => s.error || s.status === 'failed'),
