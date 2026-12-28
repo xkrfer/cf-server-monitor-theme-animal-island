@@ -25,6 +25,7 @@ async function run({
   multi = false,
   deep = false,
   retry = false,
+  brokenAsset = '',
 }) {
   const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 } })
   const page = await ctx.newPage()
@@ -65,6 +66,10 @@ async function run({
       }
       if (path === '/admin') return res.end('admin')
       if (/^\/(assets|flags|os-icons)\/[a-zA-Z0-9._-]+$/.test(path)) {
+        if (brokenAsset && path.endsWith(brokenAsset)) {
+          res.writeHead(404)
+          return res.end()
+        }
         const type = {
           js: 'application/javascript',
           css: 'text/css',
@@ -187,6 +192,7 @@ async function run({
     page.setDefaultTimeout(5000)
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (m) => {
+      if (brokenAsset && m.text().includes('404')) return
       if (m.type() === 'error' && !/401|403/.test(m.text())) errors.push(m.text())
     })
     if ((priv && !anonymous) || unauthorized) {
@@ -202,6 +208,14 @@ async function run({
       }),
     )
     await page.goto(origin + (deep ? '/#/server/node-2' : '/#/'))
+    if (brokenAsset) {
+      const notice = page.getByRole('alert').filter({ hasText: '主题资源加载失败' })
+      await notice.waitFor()
+      assert.ok((await notice.textContent()).endsWith(brokenAsset))
+      assert.equal(page.url(), origin + '/#/')
+      assert.equal(await page.locator('#startup').count(), 0)
+      return
+    }
     if (anonymous || unauthorized) {
       await page.waitForURL('**/admin#/admin')
       assert.equal(connections.length, 0)
@@ -209,6 +223,10 @@ async function run({
       return
     }
     await page.locator('.connection.live').waitFor()
+    const credit = page.locator('footer a')
+    assert.equal(await credit.textContent(), 'Powered by CF-Server-Monitor')
+    assert.equal(await credit.getAttribute('href'), 'https://github.com/huilang-me/CF-Server-Monitor/')
+    assert.equal(await credit.getAttribute('title'), 'Demo')
     if (deep) {
       await page.locator('.charts .panel').first().waitFor()
       assert.deepEqual(connections, ['node-2'])
@@ -356,6 +374,8 @@ try {
     { timeout: true },
     { deep: true },
     { retry: true },
+    { brokenAsset: '.js' },
+    { brokenAsset: '.css' },
   ]) {
     await run(opts)
     console.log('PASS', opts)

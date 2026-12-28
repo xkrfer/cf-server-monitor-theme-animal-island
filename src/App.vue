@@ -87,7 +87,7 @@ function manage() {
       target="_blank"
       rel="noopener noreferrer"
       :title="primary.config?.version"
-      >Powered by CF Server Monitor</a
+      >Powered by CF-Server-Monitor</a
     >
   </footer>
 </template>

@@ -1,4 +1,5 @@
 import { defineConfig, loadEnv } from 'vite'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import vue from '@vitejs/plugin-vue'
 import { createElement } from 'react'
@@ -42,6 +43,23 @@ function origins(value = '') {
     })
 }
 const escape = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+// This must work even when the Vue bundle itself cannot load.
+const reportAssetFailure = `window.addEventListener('error', function (event) {
+  const el = event.target
+  if (el.type !== 'module' && el.rel !== 'stylesheet') return
+  const url = new URL(el.src || el.href, location.href)
+  if (url.origin !== location.origin || !url.pathname.includes('/assets/')) return
+  function show() {
+    const notice = document.createElement('p')
+    notice.setAttribute('role', 'alert')
+    notice.textContent = '主题资源加载失败 · Failed to load theme asset · ' + url.pathname
+    document.body.prepend(notice)
+    document.getElementById('startup')?.remove()
+  }
+  if (document.body) show()
+  else document.addEventListener('DOMContentLoaded', show, { once: true })
+}, true)`
+const reporterHash = createHash('sha256').update(reportAssetFailure).digest('base64')
 export default defineConfig(async ({ mode, command }) => {
   const demo = mode === 'demo' && command === 'serve'
   const env = demo ? {} : loadEnv(mode, process.cwd(), '')
@@ -50,7 +68,7 @@ export default defineConfig(async ({ mode, command }) => {
   const connect = [...bases, ...origins(env.CSP_API)].flatMap((o) => [o, o.replace(/^http/, 'ws')]).join(' ')
   const files = [...bases, ...origins(env.CSP_STATIC)].join(' ')
   const cloud = 'https://challenges.cloudflare.com'
-  const csp = `default-src 'self'; script-src 'self' ${cloud} ${files}; style-src 'self' 'unsafe-inline' ${files}; font-src 'self' data: ${files}; img-src 'self' data: blob: ${files}; frame-src ${cloud}; connect-src 'self' ${cloud} ${connect}; object-src 'none'; base-uri 'self'`
+  const csp = `default-src 'self'; script-src 'self' 'sha256-${reporterHash}' ${cloud} ${files}; style-src 'self' 'unsafe-inline' ${files}; font-src 'self' data: ${files}; img-src 'self' data: blob: ${files}; frame-src ${cloud}; connect-src 'self' ${cloud} ${connect}; object-src 'none'; base-uri 'self'`
   return {
     base: './',
     publicDir: false,
@@ -72,12 +90,15 @@ export default defineConfig(async ({ mode, command }) => {
           if (bases.length) tags.push({ tag: 'meta', attrs: { name: 'apiBase', content: bases.join(',') } })
           if (env.BACKGROUND_IMAGE)
             tags.push({ tag: 'meta', attrs: { name: 'backgroundImage', content: env.BACKGROUND_IMAGE } })
-          if (command === 'build')
+          if (command === 'build') {
             tags.push({
               tag: 'meta',
               attrs: { 'http-equiv': 'Content-Security-Policy', content: csp },
               injectTo: 'head-prepend',
             })
+            // Keep the encoding declaration within the first 1024 bytes.
+            html = html.replace('<meta charset="UTF-8">', (tag) => tag + '\n  <script>' + reportAssetFailure + '</script>')
+          }
           return {
             html: html.replace('<title></title>', () => '<title>' + escape(env.TITLE || '') + '</title>'),
             tags,
