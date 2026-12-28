@@ -1,0 +1,80 @@
+<script setup>
+import { onBeforeUnmount, onMounted, onUpdated, ref } from 'vue'
+import { t } from '../utils/config'
+import { createRoot } from 'react-dom/client'
+import { createElement as el } from 'react'
+import { Button, Select, Input, Title } from 'animal-island-ui'
+import {
+  SearchIcon,
+  GridIcon,
+  ListIcon,
+  SettingsIcon,
+  MoonIcon,
+  SunIcon,
+  ArrowLeftIcon,
+  SaveIcon,
+} from 'naive-icons'
+const props = defineProps({
+  kind: String,
+  label: String,
+  value: String,
+  options: Array,
+  icon: String,
+  primary: Boolean,
+  disabled: Boolean,
+  active: Boolean,
+})
+const emit = defineEmits(['change', 'press'])
+const host = ref()
+let root
+const icons = {
+  grid: GridIcon,
+  list: ListIcon,
+  admin: SettingsIcon,
+  dark: MoonIcon,
+  light: SunIcon,
+  back: ArrowLeftIcon,
+  save: SaveIcon,
+}
+function paint() {
+  const { kind, label, value, options, icon, primary, active, disabled } = props
+  const graphic = icon && el(icons[icon], { size: 21, color: 'currentColor' })
+  const change = (v) => emit('change', v)
+  let item
+  if (kind === 'input')
+    item = el(Input, {
+      value,
+      clearAriaLabel: t('清除', 'Clear'),
+      placeholder: label,
+      'aria-label': label,
+      allowClear: true,
+      prefix: el(SearchIcon, { size: 19, color: 'currentColor' }),
+      onChange: (e) => change(e.target.value),
+      onClear: () => change(''),
+    })
+  else if (kind === 'select') item = el(Select, { value, options, onChange: change, 'aria-label': label })
+  else if (kind === 'title') item = el(Title, { color: 'app-teal', size: 'middle' }, label)
+  else
+    item = el(
+      Button,
+      {
+        type: primary ? 'primary' : active === false ? 'text' : 'default',
+        disabled,
+        icon: graphic,
+        title: label,
+        'aria-label': label,
+        'aria-pressed': icon === 'grid' || icon === 'list' ? active : undefined,
+        onClick: () => emit('press'),
+      },
+      kind === 'icon' ? null : label,
+    )
+  root.render(item)
+}
+onMounted(() => {
+  root = createRoot(host.value)
+  paint()
+})
+onUpdated(paint)
+onBeforeUnmount(() => root.unmount())
+</script>
+<template><span ref="host" class="ui" :class="kind"></span></template>

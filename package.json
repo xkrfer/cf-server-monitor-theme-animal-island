@@ -1,0 +1,32 @@
+{
+  "name": "cf-server-monitor-theme-animal-island",
+  "description": "Animal Island · 动物小岛，一款基于 Animal Island UI 的 CF-Server-Monitor 第三方主题。",
+  "repository": "github:yundabei/cf-server-monitor-theme-animal-island",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:github-page": "vite build --mode pages",
+    "preview": "vite preview",
+    "demo": "vite --mode demo",
+    "test": "node tests/browser.mjs"
+  },
+  "dependencies": {
+    "animal-island-ui": "^4.1.2",
+    "classnames": "^2.5.1",
+    "naive-icons": "^1.19.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vue": "^3.5.48",
+    "vue-router": "^4.6.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.2",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "vite": "^7.3.8",
+    "ws": "^8.23.4"
+  }
+}

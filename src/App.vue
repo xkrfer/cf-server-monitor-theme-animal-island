@@ -1,0 +1,93 @@
+<script setup>
+import { ref, computed, watchEffect, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
+import { bootstrap } from './utils/http'
+import { t, sites, primary, title, admin, applyConfig, dark, preference } from './utils/config'
+
+const route = useRoute()
+const ready = ref(false)
+const active = computed(() => (route.params.id ? [sites[Number(route.query.site)] || primary] : sites))
+const state = computed(() =>
+  ['failed', 'paused', 'retry', 'connecting', 'live', 'empty'].find((k) =>
+    active.value.some((s) => s.status === k),
+  ),
+)
+const caption = computed(
+  () =>
+    ({
+      live: t('实时连接', 'Live'),
+      paused: t('已暂停', 'Paused'),
+      connecting: t('连接中', 'Connecting'),
+      failed: t('连接失败', 'Unavailable'),
+      retry: t('重连中', 'Reconnecting'),
+      empty: t('暂无数据', 'No data'),
+    })[state.value],
+)
+watchEffect(() => (document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'))
+onMounted(async () => {
+  await Promise.all(
+    sites.map(async (s) => {
+      try {
+        await bootstrap(s)
+      } catch (e) {
+        s.error = e.message
+        s.status = 'failed'
+      }
+    }),
+  )
+  applyConfig(primary.config || {})
+  ready.value = true
+})
+function manage() {
+  location.assign(admin)
+}
+</script>
+<template>
+  <header>
+    <div class="wrap topbar">
+      <RouterLink class="brand" to="/"
+        ><Art name="Seedling" :size="39" /><b>{{ title }}</b></RouterLink
+      >
+      <div class="actions">
+        <span class="connection" :class="state"><i class="dot"></i>{{ caption }}</span>
+        <Ui
+          kind="icon"
+          :icon="dark ? 'light' : 'dark'"
+          :label="dark ? t('浅色模式', 'Light mode') : t('深色模式', 'Dark mode')"
+          @press="preference = dark ? 'light' : 'dark'"
+        />
+        <Ui class="manage" icon="admin" :label="t('管理后台', 'Admin')" @press="manage" />
+      </div>
+    </div>
+  </header>
+  <template v-if="ready">
+    <template v-for="s in active" :key="s.base">
+      <div class="wrap notice" v-if="s.error || s.paused || s.status === 'failed'" role="alert">
+        <span v-if="sites.length > 1">{{ s.base }}</span>
+        {{
+          s.error ||
+          (s.paused
+            ? t('实时连接已到时，是否继续？', 'Live session paused. Continue?')
+            : t('无法连接实时服务', 'Live connection unavailable'))
+        }}
+        <Ui
+          v-if="s.resume"
+          primary
+          :label="s.paused ? t('继续连接', 'Continue') : t('重试', 'Retry')"
+          @press="s.resume()"
+        />
+      </div>
+    </template>
+    <RouterView v-if="active.some((s) => s.config)" :key="route.fullPath" />
+  </template>
+  <div class="loading" v-else><Art name="Flower" :size="44" />{{ t('正在加载', 'Loading') }}</div>
+  <footer>
+    <Art name="Starfish" :size="18" /><a
+      href="https://github.com/huilang-me/CF-Server-Monitor/"
+      target="_blank"
+      rel="noopener noreferrer"
+      :title="primary.config?.version"
+      >Powered by CF Server Monitor</a
+    >
+  </footer>
+</template>

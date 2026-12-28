@@ -1,0 +1,54 @@
+name: Build Animal Island
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+concurrency:
+  group: animal-island-pages-dist
+  cancel-in-progress: false
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build Animal Island for Worker or Pages
+        run: |
+          if [[ -n "$API_BASE" ]]; then
+            npm run build:github-page
+          else
+            npm run build
+          fi
+        env:
+          API_BASE: ${{ secrets.API_BASE }}
+          TITLE: ${{ secrets.TITLE }}
+          BACKGROUND_IMAGE: ${{ secrets.BACKGROUND_IMAGE }}
+          CSP_API: ${{ secrets.CSP_API }}
+          CSP_STATIC: ${{ secrets.CSP_STATIC }}
+      - name: Append static build to dist
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git log -1 --format=%B HEAD > "$RUNNER_TEMP/message"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/island-index"
+          git read-tree --empty
+          git --work-tree="$PWD/dist" add -f -- assets index.html
+          tree=$(git write-tree)
+          parents=()
+          if git show-ref --verify --quiet refs/remotes/origin/dist; then
+            parents=(-p "$(git rev-parse refs/remotes/origin/dist)")
+          fi
+          commit=$(git commit-tree "$tree" "${parents[@]}" -F "$RUNNER_TEMP/message")
+          git push origin "$commit:refs/heads/dist"

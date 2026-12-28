@@ -1,0 +1,366 @@
+import { chromium } from 'playwright-core'
+import { createServer } from 'node:http'
+import { readFileSync, readdirSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { WebSocketServer } from 'ws'
+import { response } from '../demo/plugin.mjs'
+
+assert.deepEqual(readdirSync('dist').sort(), ['assets', 'index.html'])
+const browser = await chromium.launch(
+  process.env.BROWSER_PATH
+    ? { executablePath: process.env.BROWSER_PATH }
+    : { channel: process.env.BROWSER_CHANNEL || 'msedge' },
+)
+const html = readFileSync('dist/index.html', 'utf8')
+const errors = []
+const pause = (ms) => new Promise((r) => setTimeout(r, ms))
+async function run({
+  priv = false,
+  turn = false,
+  cross = false,
+  anonymous = false,
+  unauthorized = false,
+  expired = false,
+  timeout = false,
+  multi = false,
+  deep = false,
+  retry = false,
+}) {
+  const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 } })
+  const page = await ctx.newPage()
+  const calls = [],
+    connections = [],
+    subs = [],
+    sockets = []
+  let challenges = 0,
+    stale = expired,
+    origin,
+    second
+  function make(secondary = false) {
+    const server = createServer(async (req, res) => {
+      const u = new URL(req.url, origin),
+        path = u.pathname,
+        h = req.headers
+      res.setHeader('Access-Control-Allow-Origin', origin)
+      res.setHeader('Access-Control-Allow-Headers', '*')
+      if (req.method === 'OPTIONS') {
+        res.setHeader(
+          'Access-Control-Allow-Headers',
+          'authorization,x-turnstile-verified,x-turnstile-token,content-type',
+        )
+        return res.end()
+      }
+      if (path === '/') {
+        res.setHeader('Content-Type', 'text/html')
+        let doc = html
+        if (cross || multi)
+          doc = doc
+            .replace(
+              '<title>',
+              '<meta name="apiBase" content="' + (multi ? origin + ',' : '') + second + '"><title>',
+            )
+            .replace('connect-src ', 'connect-src ' + second + ' ' + second.replace('http', 'ws') + ' ')
+            .replace('img-src ', 'img-src ' + second + ' ')
+        return res.end(doc)
+      }
+      if (path === '/admin') return res.end('admin')
+      if (/^\/(assets|flags|os-icons)\/[a-zA-Z0-9._-]+$/.test(path)) {
+        const type = {
+          js: 'application/javascript',
+          css: 'text/css',
+          svg: 'image/svg+xml',
+          webp: 'image/webp',
+          woff2: 'font/woff2',
+        }[path.split('.').at(-1)]
+        res.setHeader('Content-Type', type)
+        return res.end(readFileSync((path.startsWith('/assets/') ? 'dist' : 'demo') + path))
+      }
+      if (!path.startsWith('/api/')) {
+        res.statusCode = 404
+        return res.end()
+      }
+      calls.push(u.pathname + u.search)
+      function send(data, status = 200) {
+        res.writeHead(status, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify(data))
+      }
+      const authorized = h.authorization === 'Bearer demo-test'
+      const proof = h['x-turnstile-verified']
+      if (!turn && (proof || h['x-turnstile-token'])) errors.push('unexpected challenge header')
+      if (path === '/api/config') {
+        if (h['x-turnstile-token'] === 'once') {
+          challenges++
+          return send({ verified: true, turnstile_verified: 'cached-' + challenges })
+        }
+        return send({
+          ...response(u),
+          is_public: !priv,
+          authorization: authorized,
+          turnstile_enabled: turn,
+          turnstile_site_key: 'test-only',
+          theme_options: { extra: 42 },
+          frontend_ws_timeout_minutes: timeout ? 0.015 : 0,
+        })
+      }
+      if (unauthorized || (priv && !authorized)) return send({ error: 'auth' }, 401)
+      if (turn && (proof !== 'cached-' + challenges || stale)) {
+        stale = false
+        return send({ error: 'proof' }, 403)
+      }
+      if (path === '/api/theme_options') {
+        let str = ''
+        for await (const buf of req) str += buf
+        const { theme_options } = JSON.parse(str)
+        assert.ok(authorized)
+        assert.deepEqual(theme_options, { island_layout: 'list', extra: 42 })
+        return send({ theme_options, success: true })
+      }
+      let data = response(u)
+      if (path === '/api/servers' && multi)
+        data.servers = data.servers.slice(secondary ? 3 : 0, secondary ? 6 : 3)
+      if (path === '/api/servers' && !turn) {
+        data.sysConfig.show_three_net_details = true
+        data.servers[0].ping = [
+          { ts: 1, ct: null, cu: 0, cm: false },
+          { ts: 2, ct: 12, cu: 0, cm: false },
+        ]
+      }
+      if (path === '/api/history/all')
+        data = data.map((r) => ({ ...r, gpu_info: JSON.stringify([{ id: '1', name: 'GPU A', info: 18 }]) }))
+      if (!data) errors.push('unexpected path ' + path)
+      send(data)
+    })
+    const wss = new WebSocketServer({ server, path: '/api/ws' })
+    wss.on('connection', (ws, req) => {
+      const params = new URL(req.url, origin).searchParams
+      const sub = params.get('subscribe')
+      sockets.push(ws)
+      connections.push(sub)
+      if (priv)
+        assert.ok(
+          cross ? params.get('token') === 'demo-test' : req.headers.cookie?.includes('cfsm_auth=demo-test'),
+        )
+      if (!cross) assert.equal(params.has('token'), false)
+      function push(id) {
+        const ts = Date.now() + 100
+        ws.send(
+          JSON.stringify({
+            type: 'batchUpdate',
+            updates: [
+              {
+                serverId: id,
+                samples: [
+                  { ts, data: { cpu: 3, disk_used: 51200, loss_cu: null } },
+                  { ts: ts + 1, payload: { cpu: 5 } },
+                  { ts: ts + 2, metrics: { cpu: 87.1 } },
+                ],
+              },
+            ],
+          }),
+        )
+      }
+      if (sub === 'all')
+        ws.on('message', (msg) => {
+          const m = JSON.parse(msg)
+          assert.deepEqual([m.type, m.scope], ['subscribe', 'all'])
+          subs.push(m.ids)
+          if (multi)
+            assert.deepEqual(
+              m.ids,
+              secondary ? ['node-3', 'node-4', 'node-5'] : ['node-0', 'node-1', 'node-2'],
+            )
+          push(m.ids[0])
+        })
+      else push(sub)
+    })
+    return server
+  }
+  const api = make(),
+    remote = make(true)
+  const listen = async (s) => {
+    await new Promise((r) => s.listen(0, '127.0.0.1', r))
+    return 'http://127.0.0.1:' + s.address().port
+  }
+  try {
+    origin = await listen(api)
+    second = await listen(remote)
+    page.setDefaultTimeout(5000)
+    page.on('pageerror', (e) => errors.push(e.message))
+    page.on('console', (m) => {
+      if (m.type() === 'error' && !/401|403/.test(m.text())) errors.push(m.text())
+    })
+    if ((priv && !anonymous) || unauthorized) {
+      await ctx.addCookies([{ url: origin, name: 'cfsm_auth', value: 'demo-test' }])
+      await ctx.addInitScript(() => {
+        if (location.pathname !== '/admin') localStorage.setItem('jwt_token', 'demo-test')
+      })
+    }
+    await page.route('https://challenges.cloudflare.com/**', (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: "window.turnstile={render:(el,opt)=>{opt.callback('once');return 1},remove:()=>{}}",
+      }),
+    )
+    await page.goto(origin + (deep ? '/#/server/node-2' : '/#/'))
+    if (anonymous || unauthorized) {
+      await page.waitForURL('**/admin#/admin')
+      assert.equal(connections.length, 0)
+      if (unauthorized) assert.equal(await page.evaluate(() => localStorage.getItem('jwt_token')), null)
+      return
+    }
+    await page.locator('.connection.live').waitFor()
+    if (deep) {
+      await page.locator('.charts .panel').first().waitFor()
+      assert.deepEqual(connections, ['node-2'])
+      assert.deepEqual(calls.sort(), [
+        '/api/config',
+        '/api/history/all?id=node-2&hours=0.167',
+        '/api/server?id=node-2',
+      ])
+      return
+    }
+    if (retry) {
+      for (const delay of [1000, 2000]) {
+        const start = Date.now()
+        sockets.at(-1).terminate()
+        await page.locator('.connection.retry').waitFor()
+        await page.locator('.connection.live').waitFor()
+        assert.ok(Date.now() - start >= delay - 50)
+      }
+      assert.deepEqual(calls, ['/api/config', '/api/servers'])
+      return
+    }
+    const select = async (label) => {
+      await page.locator('.select').click()
+      await page.getByText(label, { exact: true }).last().click()
+    }
+    if (timeout) {
+      await page.getByText('继续连接', { exact: true }).waitFor()
+      await pause(400)
+      assert.equal(connections.length, 1)
+      assert.equal(sockets[0].readyState, 3)
+      await page.getByText('继续连接', { exact: true }).click()
+      await page.locator('.connection.live').waitFor()
+      assert.equal(connections.length, 2)
+      return
+    }
+    await page.locator('.gauge b').filter({ hasText: '87.1%' }).first().waitFor()
+    if (multi) {
+      assert.equal(subs.length, 2)
+      return
+    }
+    assert.equal(await page.locator('.server').count(), 6)
+    assert.equal(await page.locator('.server').first().locator('.gauge b').last().textContent(), '50%')
+    if (expired) {
+      assert.equal(challenges, 2)
+      return
+    }
+    if (cross) return
+    assert.deepEqual(
+      calls,
+      turn ? ['/api/config', '/api/config', '/api/servers'] : ['/api/config', '/api/servers'],
+    )
+    assert.equal(challenges, turn ? 1 : 0)
+    assert.equal(subs[0].length, 6)
+    assert.equal(await page.locator('.mini').count(), turn ? 0 : 1)
+    await page.locator('.input input').fill('香港')
+    await page.waitForFunction(() => document.querySelectorAll('.server').length === 1)
+    await page.locator('.input input').fill('')
+    await select('亚洲')
+    assert.equal(await page.locator('.server').count(), 3)
+    await page.getByRole('button', { name: '列表视图' }).click()
+    await page.locator('.cards.list').waitFor()
+    if (priv) {
+      await page.getByRole('button', { name: '设为默认布局' }).click()
+      await page.getByText('默认布局已保存').waitFor()
+    }
+    await page.locator('.server').first().click()
+    await page.locator('.charts .panel').first().waitFor()
+    await page.locator('.connection.live').waitFor()
+    assert.deepEqual(connections, ['all', 'node-0'])
+    assert.deepEqual(calls.slice(-2).sort(), [
+      '/api/history/all?id=node-0&hours=0.167',
+      '/api/server?id=node-0',
+    ])
+    const text = await page.locator('.charts').innerText()
+    assert.ok(
+      text.includes('超时') && text.includes('0%') && text.includes('GPU A') && !text.includes('BGP'),
+      text,
+    )
+    await select('30 分钟')
+    await pause(180)
+    assert.equal(calls.at(-1), '/api/history/all?id=node-0&hours=0.5')
+    await page.getByRole('button', { name: '返回列表' }).click()
+    await page.locator('.cards').waitFor()
+    await page.locator('.connection.live').waitFor()
+    assert.equal(calls.filter((k) => k === '/api/servers').length, 1)
+    assert.equal(calls.filter((k) => k === '/api/config').length, turn ? 2 : 1)
+    for (const width of [320, 375, 430, 665, 768, 1024, 1360]) {
+      await page.setViewportSize({ width, height: 820 })
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+    }
+    const visibility = (hidden) =>
+      page.evaluate((hidden) => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: hidden })
+        document.dispatchEvent(new Event('visibilitychange'))
+      }, hidden)
+    await visibility(true)
+    await pause(100)
+    assert.equal(sockets.at(-1).readyState, 3)
+    await visibility(false)
+    await page.locator('.connection.live').waitFor()
+    assert.equal(calls.filter((k) => k === '/api/servers').length, 2)
+    if (turn) {
+      await page.reload()
+      await page.locator('.connection.live').waitFor()
+      assert.equal(challenges, 1)
+    }
+  } catch (e) {
+    console.log({
+      priv,
+      turn,
+      cross,
+      anonymous,
+      unauthorized,
+      expired,
+      timeout,
+      multi,
+      calls,
+      connections,
+      errors,
+    })
+    console.log((await page.locator('body').innerText()).slice(0, 700))
+    throw e
+  } finally {
+    await ctx.close()
+    for (const ws of sockets) ws.terminate()
+    api.close()
+    remote.close()
+    api.closeAllConnections()
+    remote.closeAllConnections()
+  }
+}
+try {
+  for (const priv of [false, true])
+    for (const turn of [false, true]) {
+      await run({ priv, turn })
+      console.log('PASS', priv ? 'private' : 'public', turn ? 'Turnstile' : 'no Turnstile')
+    }
+  for (const opts of [
+    { priv: true, anonymous: true },
+    { priv: true, anonymous: true, turn: true },
+    { unauthorized: true },
+    { priv: true, turn: true, expired: true },
+    { priv: true, cross: true },
+    { multi: true },
+    { timeout: true },
+    { deep: true },
+    { retry: true },
+  ]) {
+    await run(opts)
+    console.log('PASS', opts)
+  }
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+}
