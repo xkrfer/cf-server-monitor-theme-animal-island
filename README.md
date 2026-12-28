@@ -4,6 +4,8 @@
 
 > 集合啦！我的服务器们！
 
+**主题地址**　[https://github.com/yundabei/cf-server-monitor-theme-animal-island/tree/dist](https://github.com/yundabei/cf-server-monitor-theme-animal-island/tree/dist)
+
 ![Animal Island · 动物小岛首页，使用本地演示数据](docs/dashboard.png)
 
 [手机端](docs/mobile.png) · [服务器详情](docs/detail.png) · [深色模式](docs/night.png)
@@ -23,7 +25,9 @@ npm run demo
 
 ## 安装到 Worker
 
-从 [dist 分支下载构建产物](https://github.com/yundabei/cf-server-monitor-theme-animal-island/archive/refs/heads/dist.zip)，或在本地运行 `npm run build`。将其中的 `index.html` 和 `assets/` 放到主题托管目录，按上游主题管理方式引用这个目录。安装前先通过后台的主题预览检查样式和数据。也可把这两项按 [CFSM 主题仓库](https://github.com/huilang-me/CFSM-Theme-Store) 的约定放在一个主题子目录内。请勿把源码包当作主题上传。
+手动配置时，将上方的主题地址填入后台，先预览再应用。`/tree/dist` 指向最新构建。通过主题商店选择版本时，后台会自动保存该版本的提交地址，后续发布不会改变已选版本。
+
+需要离线文件时，可以[下载构建产物](https://github.com/yundabei/cf-server-monitor-theme-animal-island/archive/refs/heads/dist.zip)，或在本地运行 `npm run build`。主题目录只需包含 `index.html` 和 `assets/`。
 
 默认使用当前站点的 API。直接双击 HTML 或在没有 API 的普通静态服务器上打开，无法获取监控数据。Worker 托管时由后台注入 head、脚本、背景和站点图标。自定义背景会代替默认海岸插画。标题优先取站点配置，语言和深浅色跟随后台设置，auto 跟随浏览器。
 
