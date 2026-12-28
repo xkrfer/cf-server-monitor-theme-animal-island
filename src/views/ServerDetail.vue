@@ -3,7 +3,7 @@ import { computed, ref, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
 import { t, localeInfo, sites, primary, ranges, jwt, admin } from '../utils/config'
 import { server, history } from '../utils/api'
-import { useFeed, samples } from '../composables/live'
+import { useFeed, samples, syncDetail } from '../composables/live'
 import { mb, gpu, bytes, nodes, probe, present, valid, online } from '../utils/metrics'
 import ServerCard from '../components/ServerCard.vue'
 import Plot from '../components/Plot.vue'
@@ -71,6 +71,7 @@ useFeed(
       history(site, id, hours.value).catch((e) => ({ error: e.message })),
     ])
     if (!active()) return []
+    syncDetail(site, id, s)
     current.value = s
     if (ticket === serial) {
       cursor.value = null

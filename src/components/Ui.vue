@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue'
 import { lang, t } from '../utils/config'
 import { createRoot } from 'react-dom/client'
 import { createElement as el } from 'react'
+import { CardTooltip } from './CardTooltip'
 import {
   Button,
   Select,
@@ -90,7 +91,7 @@ function paint() {
       size: 'small',
       style: { padding: '4px 8px' },
     })
-    item = tip ? el(Tooltip, { title: tip, variant: 'island', bordered: true, placement }, counter) : counter
+    item = tip ? el(CardTooltip, { title: tip, touch: 'tap', placement }, counter) : counter
   } else if (kind === 'countdown') {
     const timer = el(Countdown, {
       key: value,
@@ -101,7 +102,7 @@ function paint() {
       style: { padding: '4px 8px' },
       onFinish: () => emit('finish', value),
     })
-    item = tip ? el(Tooltip, { title: tip, variant: 'island', bordered: true, placement }, timer) : timer
+    item = tip ? el(CardTooltip, { title: tip, touch: 'tap', placement }, timer) : timer
   } else if (kind === 'backtop')
     item = el(BackTop, { visibilityHeight: 180, duration: reducedMotion.matches ? 1 : 350 })
   else if (kind === 'loading')

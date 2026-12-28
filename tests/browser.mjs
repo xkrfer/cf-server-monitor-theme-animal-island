@@ -43,11 +43,21 @@ async function run({
   multi = false,
   deep = false,
   retry = false,
+  configRetry = false,
+  billing = false,
+  touch = false,
+  liveProbes = false,
   slow = false,
   brokenAsset = '',
 }) {
-  const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 } })
+  const ctx = await browser.newContext({
+    viewport: touch ? { width: 390, height: 844 } : { width: 1360, height: 900 },
+    hasTouch: touch,
+    isMobile: touch,
+  })
   const page = await ctx.newPage()
+  const now = Date.now()
+  if (billing) await page.clock.setFixedTime(now)
   const calls = [],
     connections = [],
     subs = [],
@@ -57,6 +67,7 @@ async function run({
     origin,
     second
   function make(secondary = false) {
+    let failConfig = configRetry && (!multi || secondary)
     const server = createServer(async (req, res) => {
       const u = new URL(req.url, origin),
         path = u.pathname,
@@ -112,6 +123,10 @@ async function run({
       const proof = h['x-turnstile-verified']
       if (!turn && (proof || h['x-turnstile-token'])) errors.push('unexpected challenge header')
       if (path === '/api/config') {
+        if (failConfig) {
+          failConfig = false
+          return send({ error: 'Config unavailable' }, 503)
+        }
         if (slow) await pause(450)
         if (h['x-turnstile-token'] === 'once') {
           challenges++
@@ -153,17 +168,24 @@ async function run({
           Object.assign(data.servers[3], { traffic_calc_type: 'max', price: '', expire_date: 'invalid' })
           data.servers[4].sysConfig = { show_price: false, show_expire: false, show_tf: false }
           data.servers[5].net_tx_monthly = null
+          if (billing) {
+            Object.assign(data.servers[0], {
+              price: '24', billing_cycle: 'day', expire_date: new Date(now + 7200000).toISOString(),
+            })
+            data.servers[2].sysConfig = { ...data.sysConfig, show_expire: false }
+          }
         }
+        const base = Math.floor(Date.now() / 1000) - 9
         data.servers[0].ping = [
-          { ts: 1, ct: null, cu: 0, cm: false },
-          { ts: 2, ct: 12, cu: 0, cm: false },
-          { ts: 6, ct: null, cu: 40, cm: false },
-          { ts: 9, ct: 23, cu: 0, cm: false },
+          { ts: base + 1, ct: null, cu: 0, cm: false },
+          { ts: base + 2, ct: 12, cu: 0, cm: false },
+          { ts: base + 6, ct: null, cu: 40, cm: false },
+          { ts: base + 9, ct: 23, cu: 0, cm: false },
         ]
         data.servers[0].loss = [
-          { ts: 1, ct: 0, cu: 0 },
-          { ts: 2, ct: 2.5, cu: 0 },
-          { ts: 9, ct: 1, cu: 0 },
+          { ts: base + 1, ct: 0, cu: 0 },
+          { ts: base + 2, ct: 2.5, cu: 0 },
+          { ts: base + 9, ct: 1, cu: 0 },
         ]
       }
       if (path === '/api/history/all') {
@@ -233,6 +255,7 @@ async function run({
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (m) => {
       if (brokenAsset && m.text().includes('404')) return
+      if (configRetry && m.text().includes('503')) return
       if (m.type() === 'error' && !/401|403/.test(m.text())) errors.push(m.text())
     })
     if ((priv && !anonymous) || unauthorized) {
@@ -248,6 +271,19 @@ async function run({
       }),
     )
     await page.goto(origin + (deep ? '/#/server/node-2' : '/#/'))
+    if (configRetry) {
+      const notice = page.getByRole('alert').filter({ hasText: 'Config unavailable' })
+      await notice.waitFor()
+      if (multi) await page.locator('a.server').first().waitFor()
+      await notice.getByRole('button').click()
+      await page.locator('.connection.live').waitFor()
+      await page.locator('a.server').nth(5).waitFor()
+      await notice.waitFor({ state: 'detached' })
+      assert.equal(calls.filter((p) => p === '/api/config').length, multi ? 3 : 2)
+      assert.equal(calls.filter((p) => p === '/api/servers').length, multi ? 2 : 1)
+      assert.equal(connections.length, multi ? 2 : 1)
+      return
+    }
     if (slow) {
       await page.locator('[role="status"]').filter({ hasText: '正在驶向岛屿…' }).waitFor({ timeout: 2000 })
       await page.locator('.skeleton-card').first().waitFor({ timeout: 3000 })
@@ -275,6 +311,77 @@ async function run({
       return
     }
     await page.locator('.connection.live').waitFor()
+    if (billing || touch) {
+      const cards = page.locator('a.server')
+      const card = cards.first()
+      const visible = '[role="tooltip"][aria-hidden="false"]'
+      const amount = card.locator('.cost [role=status]')
+      if (billing) {
+        await amount.hover()
+        const quote = card.locator('.cost ' + visible)
+        await quote.filter({ hasText: '剩余价值: ¥2.00' }).waitFor()
+        await page.mouse.move(1, 1)
+        await page.clock.setFixedTime(now + 3600000)
+        await amount.hover()
+        await quote.filter({ hasText: '剩余价值: ¥1.00' }).waitFor()
+        await page.clock.setFixedTime(now + 7200001)
+        await card.locator('.expired').waitFor()
+        await quote.filter({ hasText: '剩余价值: ¥0.00' }).waitFor()
+        assert.equal(await cards.nth(2).locator('.expiry, .cost [role=tooltip]').count(), 0)
+        return
+      }
+      for (const [target, expected] of [
+        [amount, '剩余价值: ¥'],
+        [card.locator('[role=timer]'), '到期时间:'],
+        [cards.nth(1).locator('.free'), '剩余价值: 免费'],
+        [cards.last().locator('.expired'), '到期时间:'],
+      ]) {
+        await target.tap()
+        await page.locator(visible).filter({ hasText: expected }).first().waitFor()
+        assert.equal(page.url(), origin + '/#/')
+      }
+      const gauge = card.locator('.gauge').first()
+      await gauge.scrollIntoViewIfNeeded()
+      const box = await gauge.boundingBox()
+      const cdp = await ctx.newCDPSession(page)
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart', touchPoints: [{ x: box.x + 20, y: box.y + 10 }],
+      })
+      await card.locator('.gauges ' + visible).filter({ hasText: 'AMD EPYC' }).waitFor()
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await pause(200)
+      assert.equal(page.url(), origin + '/#/')
+      await card.locator('h2').tap()
+      await page.waitForURL('**/#/server/node-0')
+      return
+    }
+    if (liveProbes) {
+      const push = (samples) => sockets.at(-1).send(JSON.stringify({
+        type: 'batchUpdate', updates: [{ serverId: 'node-0', samples }],
+      }))
+      const card = page.locator('a.server').first()
+      const ts = Date.now() + 500
+      push([
+        { ts, data: { ping_ct: 210, loss_ct: 0 } },
+        { ts: ts + 100, data: { ping_ct: 401, loss_ct: 15, cpu: 94.2 } },
+      ])
+      await card.locator('.gauge b').filter({ hasText: '94.2%' }).waitFor()
+      const ping = card.locator('.tiny svg').first()
+      const box = await ping.boundingBox()
+      await ping.hover({ position: { x: box.width - 1, y: 12 } })
+      await card.locator('.tip').filter({ hasText: '401 ms' }).waitFor()
+      assert.match(await card.locator('.tip').innerText(), /401 ms\s+15%/)
+      await card.locator('h2').click()
+      await page.locator('.detail .server').waitFor()
+      await page.locator('.connection.live').waitFor()
+      push([{ ts: Date.now() + 500, data: { cpu: 95.6 } }])
+      await page.locator('.detail .gauge b').filter({ hasText: '95.6%' }).waitFor()
+      await page.getByRole('button', { name: '返回列表' }).click()
+      await card.waitFor()
+      assert.equal(await card.locator('.gauge b').first().textContent(), '95.6%')
+      assert.equal(calls.filter((p) => p === '/api/servers').length, 1)
+      return
+    }
     const credit = page.locator('footer a')
     assert.equal(await credit.textContent(), 'Powered by CF-Server-Monitor')
     assert.equal(await credit.getAttribute('href'), 'https://github.com/huilang-me/CF-Server-Monitor/')
@@ -581,6 +688,11 @@ try {
       console.log('PASS', priv ? 'private' : 'public', turn ? 'Turnstile' : 'no Turnstile')
     }
   for (const opts of [
+    { configRetry: true },
+    { configRetry: true, multi: true },
+    { billing: true },
+    { touch: true },
+    { liveProbes: true },
     { priv: true, anonymous: true },
     { priv: true, anonymous: true, turn: true },
     { unauthorized: true },

@@ -3,12 +3,14 @@ import { onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue'
 import { createRoot } from 'react-dom/client'
 import { createElement as el } from 'react'
 import { Tooltip } from 'animal-island-ui'
+import { CardTooltip } from './CardTooltip'
 import { lang } from '../utils/config'
 
 const props = defineProps({
   text: String,
   placement: { type: String, default: 'top' },
   block: Boolean,
+  touch: String,
 })
 const reactHost = ref()
 const slotHost = ref()
@@ -30,8 +32,9 @@ function paint() {
   }
   root.render(
     el(
-      Tooltip,
+      props.touch ? CardTooltip : Tooltip,
       {
+        touch: props.touch,
         title: props.text,
         placement: props.placement,
         variant: 'island',

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watchEffect } from 'vue'
 import { t, localeInfo, sites } from '../utils/config'
+import { probeTime } from '../utils/probes'
 import { bytes, mb, pct, num, valid, uptime, osIcon, online, nodes, probe, present } from '../utils/metrics'
 import Plot from './Plot.vue'
 import Billing from './Billing.vue'
@@ -38,10 +39,7 @@ const paths = computed(() => {
     .flatMap((type) => {
       if (!Array.isArray(p.s[type])) return []
       const points = p.s[type]
-        .map((row) => {
-          const ts = Number(row?.ts ?? row?.timestamp)
-          return { ...row, timestamp: ts < 1e10 ? ts * 1000 : ts }
-        })
+        .map((row) => ({ ...row, timestamp: probeTime(row) }))
         .filter((row) => Number.isFinite(row.timestamp) && row.timestamp > 0)
         .sort((a, b) => a.timestamp - b.timestamp)
       const label = type === 'ping' ? t('延迟', 'RTT') : t('丢包', 'Loss')
@@ -102,7 +100,7 @@ const to = computed(() => ({
       <span class="badge"><i class="dot"></i>{{ up ? t('在线', 'Online') : t('离线', 'Offline') }}</span>
     </div>
     <div class="gauges">
-      <Tip v-for="[label, value, hint] in gauges" :key="label" :text="hint" block>
+      <Tip v-for="[label, value, hint] in gauges" :key="label" :text="hint" block touch="hold">
         <div class="gauge" :class="level(value)">
           <span>{{ label }}</span>
           <div class="track">

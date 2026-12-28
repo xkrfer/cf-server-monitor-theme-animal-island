@@ -25,24 +25,27 @@ npm run demo
 
 ## 安装到 Worker
 
-手动配置时，将上方的主题地址填入后台，先预览再应用。`/tree/dist` 指向最新构建。通过主题商店选择版本时，后台会自动保存该版本的提交地址，后续发布不会改变已选版本。
+在 CF-Server-Monitor 后台的主题商店搜索 **Animal Island · 动森小岛**，点击「加载版本」，选择版本后预览并应用。后台会保存该版本的提交地址。已安装旧版的用户需要重新选择新版本并应用。
 
-需要离线文件时，可以[下载构建产物](https://github.com/yundabei/cf-server-monitor-theme-animal-island/archive/refs/heads/dist.zip)，或在本地运行 `npm run build`。主题目录只需包含 `index.html` 和 `assets/`。
+手动配置时，将上方的主题地址填入后台，先预览再应用。`/tree/dist` 指向最新构建。需要离线文件时，请到 [GitHub Releases](https://github.com/yundabei/cf-server-monitor-theme-animal-island/releases/latest) 下载文件名以 `-dist.zip` 结尾的压缩包。解压后根目录只有 `index.html` 和 `assets/`。
 
-默认使用当前站点的 API。直接双击 HTML 或在没有 API 的普通静态服务器上打开，无法获取监控数据。Worker 托管时由后台注入 head、脚本、背景和站点图标。自定义背景会代替默认海岸插画。标题优先取站点配置，语言和深浅色跟随后台设置，auto 跟随浏览器。
+默认使用当前站点的 API。直接双击 HTML 或在没有 API 的普通静态服务器上打开，无法获取监控数据。Worker 托管时由后台注入 head、脚本、背景和站点图标。自定义背景会代替默认海岸插画。标题和初始语言优先取站点配置。首次访问默认浅色，可切换为深色或跟随系统。浏览器会记住手动选择的语言和外观。
 
 - 点击服务器进入详情。时间范围默认 10 分钟，长于 24 小时需要登录。在线阈值为 5 分钟。
-- 在首页的延迟或丢包曲线上移动鼠标，可以同时查看这台服务器各线路的两项数据。详情页的历史图表共享时间轴，悬停任一曲线即可查看同一时刻的各项指标。缺失数据用「—」表示，移开鼠标后恢复最新值。
-- 首页卡片和详情页遵循后台的流量、价格和到期日显示开关。月流量按服务器设置统计双向合计、仅上行、仅下行或两者较大值。纯数字额度按 GB 读取，悬停可查看换算前的额度。零元显示为「免费」，未填写价格时隐藏费用。
+- 首页延迟和丢包曲线接收 WebSocket 推送，滚动保留最近 5 分钟内各自最新的 120 个采样时刻。移动鼠标可同时查看该节点各线路的数据。详情页历史图表共享时间轴，悬停任一曲线即可查看同一时刻的各项指标。缺失数据用「—」表示，移开鼠标后恢复最新值。
+- 首页卡片和详情页遵循后台的流量、价格和到期日显示开关。月流量按服务器设置统计双向合计、仅上行、仅下行或两者较大值。纯数字额度按 GB 读取。零元显示为「免费」，未填写价格时隐藏费用。
+- 悬停金额可看预估剩余价值，悬停倒计时可看后台填写的到期时间。手机上轻点金额或倒计时，长按 CPU、内存或磁盘进度条查看提示。点击卡片标题进入详情。
+- 只填日期时按浏览器本地当天 00:00 到期，带时区的时间按指定时区解析。月、季、半年和年付按到期日倒推日历周期，遇到不存在的日期取该月最后一天。日付、周付及固定 30 天按实际时长折算。到期后剩余价值为零，关闭到期日展示也会隐藏剩余价值。
 - 网格和列表可以随时切换。登录后可点“设为默认布局”，写入首个站点的 `theme_options.island_layout`，保留其余已有选项。
 - 多站地址按逗号分隔。首站决定外观，列表按各自来源订阅，详情链接通过 `?site=1` 等索引区分站点。请只配置由自己信任、共享鉴权体系的 HTTPS 后端，登录凭证会随请求发送。
-- 首页用列表响应中的统计和网络窗口。返回首页复用内存数据，隐藏页面会断开连接，回来时补一次当前页请求。用户主动重试、恢复订阅或更改历史范围会按需请求。无 REST 轮询。
+- 首页用列表响应中的统计和网络窗口。离开详情页时先同步最新指标，返回首页复用内存数据。隐藏页面会断开连接，回来时补一次当前页请求。配置加载失败时可单独重试该站，不影响其他站点的订阅。无 REST 轮询。
 - 普通配置每站每次加载只取一次。启用 Turnstile 且没有有效缓存时，当前上游仅通过带一次性令牌的 `/api/config` 返回可复用的 `turnstile_verified`，因此完成挑战后会有一次额外的凭证交换。凭证按站点缓存，403 最多重验一次。WS 不走 Turnstile。
 - 私有站建议同源部署。跨域时页面所在源必须已有可用的 `localStorage.jwt_token`，静态站还需要将 `/admin` 路由交给默认后台。独立 GitHub Pages 不会共享 Worker 域名下的本地存储，也不会自动提供后台。
 
 ## 从源码构建
 
 - 无额外变量运行 `npm run build` 生成同源 `dist/`。使用自己的 Worker 开发时，复制 `.env.example` 为 `.env.local`，填好 `API_BASE` 后运行 `npm run dev`。
+- 运行 `npm run package` 生成可分享的同源 Worker 压缩包，路径为 `preview/cf-server-monitor-theme-animal-island-v<版本号>-dist.zip`。仅收录本次构建清单中的文件，忽略本机的 API 地址、标题和背景配置。Windows 使用系统自带的 `tar.exe`，其他系统需要 `zip` 命令。
 - 静态站运行 `npm run build:github-page`。在 GitHub 仓库 Secrets 配置必填的 `API_BASE` 和可选的 `TITLE`、`BACKGROUND_IMAGE`、`CSP_API`、`CSP_STATIC`。地址清单用英文逗号分隔，填协议和主机，允许端口，不带路径。外部背景填完整图片 URL，并把其来源加入 `CSP_STATIC`。构建后这些公开参数会出现在 HTML 中，请勿填令牌或密码。
 - 每个跨域 Worker 都需配置 `CORS_ALLOWED_ORIGINS`，填写实际前端 origin，多个地址用英文逗号分隔，不含路径或末尾斜杠。Turnstile 控制台也要允许前端域名。
 - 推送 main 或 master，或在 Actions 手动触发构建。工作流需要 `contents: write`，以源码 HEAD 说明向 dist 分支追加提交。未配置 `API_BASE` 时构建同源 Worker 主题。若要独立托管，请先设置 `API_BASE` 并重新构建，再在 Settings → Pages 选择 Deploy from a branch，指定 dist 分支的根目录。
@@ -60,4 +63,12 @@ npm run demo
 | 私有 | 关 | 未登录跳默认后台，登录后订阅成功 |
 | 私有 | 开 | 列表、详情和历史均可用，凭证失效后无循环 |
 
-参考 [开发提示词](https://github.com/huilang-me/CF-Server-Monitor/blob/main/theme-ai-prompt.md) 和 [公开接口文档](https://github.com/huilang-me/CF-Server-Monitor/blob/main/theme-develop.md)。第三方组件和字体许可见 `THIRD-PARTY.txt`。
+参考 [开发提示词](https://github.com/huilang-me/CF-Server-Monitor/blob/main/theme-ai-prompt.md) 和 [公开接口文档](https://github.com/huilang-me/CF-Server-Monitor/blob/main/theme-develop.md)。
+
+## 许可与二次开发
+
+本项目的原创部分采用 [MIT-0（MIT No Attribution）](LICENSE) 许可，允许使用、修改、分发和商用。你可以更换主题名称、链接和标识，无需保留本项目的署名。
+
+如果你发布了修改版，欢迎在 README 或发布说明里写一句「基于 Animal Island · 动森小岛修改」。是否注明来源或附上项目链接完全自愿。
+
+第三方组件、字体、图标和上游素材仍适用各自的许可。随包分发的第三方许可见 [THIRD-PARTY.txt](THIRD-PARTY.txt)，构建包内的许可说明位于 `assets/credits.txt`。提交到 CF-Server-Monitor 主题商店时，请遵守其[主题开发要求](https://github.com/huilang-me/CFSM-Theme-Store#主题开发要求)，包括保留指向主项目的 `Powered by CF-Server-Monitor` 页脚。

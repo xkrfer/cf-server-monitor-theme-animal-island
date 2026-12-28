@@ -1,45 +1,37 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { t } from '../utils/config'
 import { price, traffic } from '../utils/metrics'
+import { parseExpiry, remainingValue } from '../utils/billing'
 
 const props = defineProps({ server: Object, flags: Object })
-const CYCLE_DAYS = {
-  day: 1,
-  week: 7,
-  thirty_days: 30,
-  month: 30,
-  quarter: 90,
-  half_year: 180,
-  year: 365,
-  two_years: 730,
-  three_years: 1095,
-  four_years: 1460,
-  five_years: 1825,
-}
 const cost = computed(() => props.flags.show_price && price(props.server))
 const usage = computed(() => props.flags.show_tf && traffic(props.server))
-const rawExpiry = computed(() => {
-  const raw = String(props.server.expire_date ?? '').trim()
-  if (!raw) return null
-  const ms = new Date(raw).getTime()
-  return Number.isFinite(ms) ? { raw, ms } : null
-})
-const expiry = computed(() => (props.flags.show_expire && rawExpiry.value ? rawExpiry.value.ms : null))
+const expiry = computed(() => props.flags.show_expire ? parseExpiry(props.server.expire_date) : null)
 const finished = ref(null)
-const expired = computed(() => finished.value === expiry.value || expiry.value <= Date.now())
+const now = ref(Date.now())
+const expired = computed(() => finished.value === expiry.value?.ms || expiry.value?.ms <= now.value)
+let tick
+function refreshQuote() {
+  now.value = Date.now()
+  if (!tick && expiry.value && !expired.value && !cost.value.free)
+    tick = setInterval(() => (now.value = Date.now()), 1000)
+}
+function stopQuote() {
+  clearInterval(tick)
+  tick = null
+}
+onBeforeUnmount(stopQuote)
 const remainingTip = computed(() => {
-  if (!cost.value) return ''
+  if (!cost.value || !props.flags.show_expire) return ''
   if (cost.value.free) return `${t('剩余价值', 'Remaining value')}: ${t('免费', 'Free')}`
-  if (!rawExpiry.value) return ''
-  const days = CYCLE_DAYS[props.server.billing_cycle]
-  if (!days) return ''
-  const left = Math.max(0, (rawExpiry.value.ms - Date.now()) / 86400000)
-  const value = (cost.value.amount / days) * left
+  if (!expiry.value) return ''
+  const value = remainingValue(cost.value.amount, props.server.billing_cycle, expiry.value, expired.value ? expiry.value.ms : now.value)
+  if (value == null) return ''
   return `${t('剩余价值', 'Remaining value')}: ${cost.value.currency}${value.toFixed(2)}`
 })
 const expiryTip = computed(() =>
-  rawExpiry.value ? `${t('到期时间', 'Expires')}: ${rawExpiry.value.raw}` : '',
+  expiry.value ? `${t('到期时间', 'Expires')}: ${expiry.value.raw}` : '',
 )
 </script>
 <template>
@@ -48,9 +40,10 @@ const expiryTip = computed(() =>
       <span>{{ usage.label }}{{ usage.used && usage.limit ? t(' / 总额', ' / limit') : '' }}</span>
       <strong>{{ usage.used }}<span v-if="usage.used && usage.limit"> / </span>{{ usage.limit }}</strong>
     </div>
-    <div v-if="cost" class="cost">
+    <div v-if="cost" class="cost" @pointerenter="refreshQuote" @pointerleave="stopQuote"
+      @focusin="refreshQuote" @focusout="stopQuote">
       <span>{{ t('费用', 'Cost') }}{{ cost.cycle ? ' / ' + cost.cycle : '' }}</span>
-      <Tip v-if="cost.free" :text="remainingTip" placement="top-start">
+      <Tip v-if="cost.free" :text="remainingTip" placement="top-start" touch="tap">
         <strong class="free">{{ t('免费', 'Free') }}</strong>
       </Tip>
       <strong v-else class="amount"
@@ -66,13 +59,13 @@ const expiryTip = computed(() =>
       <time :datetime="server.expire_date"
         >{{ String(server.expire_date).slice(0, 10) }} {{ t('到期', 'expiry') }}</time
       >
-      <Tip v-if="expired" :text="expiryTip" placement="top-end">
+      <Tip v-if="expired" :text="expiryTip" placement="top-end" touch="tap">
         <strong class="expired">{{ t('已到期', 'Expired') }}</strong>
       </Tip>
       <Ui
         v-else
         kind="countdown"
-        :value="expiry"
+        :value="expiry.ms"
         :tip="expiryTip"
         placement="top-end"
         @finish="finished = $event"

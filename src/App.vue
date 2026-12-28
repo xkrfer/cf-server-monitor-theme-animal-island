@@ -46,18 +46,19 @@ const themeLabel = computed(
     })[preference.value],
 )
 watchEffect(() => (document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'))
+async function loadConfig(site) {
+  site.status = 'connecting'
+  site.error = ''
+  try {
+    await bootstrap(site)
+    if (site === primary) applyConfig(site.config)
+  } catch (e) {
+    site.error = e.message
+    site.status = 'failed'
+  }
+}
 onMounted(async () => {
-  await Promise.all(
-    sites.map(async (s) => {
-      try {
-        await bootstrap(s)
-      } catch (e) {
-        s.error = e.message
-        s.status = 'failed'
-      }
-    }),
-  )
-  applyConfig(primary.config || {})
+  await Promise.all(sites.map(loadConfig))
   ready.value = true
 })
 function manage() {
@@ -110,10 +111,10 @@ function manage() {
             : t('无法连接实时服务', 'Live connection unavailable'))
         }}
         <Ui
-          v-if="s.resume"
+          v-if="!s.config || s.resume"
           primary
           :label="s.paused ? t('继续连接', 'Continue') : t('重试', 'Retry')"
-          @press="s.resume()"
+          @press="s.config ? s.resume() : loadConfig(s)"
         />
       </div>
     </template>

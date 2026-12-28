@@ -505,6 +505,13 @@ h2 {
   display: grid;
   gap: 10px;
 }
+.gauges,
+.cost,
+.expiry {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
 .gauge {
   display: grid;
   align-items: center;

@@ -1,16 +1,17 @@
-import { onMounted, onUnmounted } from 'vue'
+import { onMounted, onUnmounted, watch } from 'vue'
 import { jwt, t } from '../utils/config'
 import { online } from '../utils/metrics'
+import { appendProbes } from '../utils/probes'
 
 const metric =
   /^(cpu|cpu_cores|cpu_info|arch|os|boot_time|kernel_version|gpu_info|agent_version|load_avg|processes|tcp_conn|udp_conn|disk|(ram|swap|disk)_(total|used)|net_(in_speed|out_speed|rx|tx|tx_monthly|rx_monthly)|(ping|loss)_(ct|cu|cm|bd|node_[1-4]))$/
+function metrics(data) {
+  return Object.fromEntries(Object.entries(data).filter(([key, v]) => metric.test(key) && v !== undefined))
+}
 export function samples(updates, fn) {
   for (const u of updates || [])
     for (const s of u.samples || []) {
-      const patch = {}
-      for (const [k, v] of Object.entries(s.data || s.payload || s.metrics || {})) {
-        if (metric.test(k) && v !== undefined) patch[k] = v
-      }
+      const patch = metrics(s.data || s.payload || s.metrics || {})
       patch.last_updated = Number(s.ts) || Number(u.reportTs) || Date.now()
       fn(u.serverId, patch)
     }
@@ -21,36 +22,57 @@ function batch(site, id, patch) {
   if (!site.list) return
   if (!pending.has(site)) pending.set(site, new Map())
   const group = pending.get(site)
-  const prev = group.get(id) || {}
-  if (prev.last_updated > patch.last_updated) return
-  group.set(id, Object.assign(prev, patch))
+  if (!group.has(id)) group.set(id, [])
+  group.get(id).push(patch)
   flush ||= setTimeout(() => {
-    for (const [source, group] of pending) {
-      const { servers, stats } = source.list
-      for (const s of servers) {
-        const p = group.get(s.id)
-        if (!p || p.last_updated < s.last_updated) continue
-        syncStatus(s, stats, online(p))
-        for (const [field, total] of [
-          ['net_in_speed', 'globalSpeedIn'],
-          ['net_out_speed', 'globalSpeedOut'],
-        ]) {
-          if (s.live && p[field] != null)
-            stats[total] = Math.max(0, Number(stats[total] || 0) + Number(p[field]) - Number(s[field] || 0))
-        }
-        for (const [field, total] of [
-          ['net_tx', 'globalNetTx'],
-          ['net_rx', 'globalNetRx'],
-        ]) {
-          if (stats[total] != null && p[field] != null)
-            stats[total] = Math.max(0, Number(stats[total]) + Number(p[field]) - Number(s[field] || 0))
-        }
-        Object.assign(s, p)
-      }
-    }
-    pending.clear()
+    for (const source of pending.keys()) flushSite(source)
     flush = null
   }, 1000)
+}
+
+function flushSite(site) {
+  const group = pending.get(site)
+  if (!group) return
+  pending.delete(site)
+  const { servers, stats, sysConfig } = site.list
+  for (const s of servers) {
+    const updates = group.get(s.id)
+    if (!updates) continue
+    // Keep individual timestamps for the graphs, but update counters only once per batch.
+    if ((s.sysConfig?.show_three_net_details ?? sysConfig?.show_three_net_details) === true)
+      appendProbes(s, updates)
+    const fresh = updates.filter((p) => p.last_updated >= Number(s.last_updated || 0))
+    if (!fresh.length) continue
+    const p = Object.assign({}, ...fresh.sort((a, b) => a.last_updated - b.last_updated))
+    syncStatus(s, stats, online(p))
+    for (const [field, total] of [
+      ['net_in_speed', 'globalSpeedIn'],
+      ['net_out_speed', 'globalSpeedOut'],
+    ]) {
+      if (s.live && p[field] != null)
+        stats[total] = Math.max(0, Number(stats[total] || 0) + Number(p[field]) - Number(s[field] || 0))
+    }
+    for (const [field, total] of [
+      ['net_tx', 'globalNetTx'],
+      ['net_rx', 'globalNetRx'],
+    ]) {
+      if (stats[total] != null && p[field] != null)
+        stats[total] = Math.max(0, Number(stats[total]) + Number(p[field]) - Number(s[field] || 0))
+    }
+    Object.assign(s, p)
+  }
+}
+
+// Detail requests and the list cache can complete in either order. Keep the newer measurements.
+export function syncDetail(site, id, detail) {
+  const cached = site.list?.servers.find((s) => s.id === id)
+  if (!cached) return
+  const ts = Number(detail.last_updated)
+  if (Number(cached.last_updated) > (ts || 0)) {
+    Object.assign(detail, metrics(cached), { last_updated: cached.last_updated })
+  } else if (ts) {
+    batch(site, id, { ...metrics(detail), last_updated: ts })
+  }
 }
 
 // The list endpoint supplies counts. Apply only subsequent five-minute status transitions.
@@ -134,10 +156,10 @@ export function useFeed(site, load, id = null, receive = null) {
     generation = 0
   function close() {
     generation++
-    pending.delete(site)
+    flushSite(site)
     for (const off of stop) off()
     stop = []
-    site.status = 'paused'
+    if (site.config) site.status = 'paused'
   }
   async function start(refresh = false) {
     close()
@@ -191,7 +213,10 @@ export function useFeed(site, load, id = null, receive = null) {
       start(true)
     }
     document.addEventListener('visibilitychange', visibility)
-    start()
+    // A failed site may become available after a retry while other sites stay connected.
+    watch(() => site.config, (config) => {
+      if (config) start()
+    }, { immediate: true })
   })
   onUnmounted(() => {
     document.removeEventListener('visibilitychange', visibility)

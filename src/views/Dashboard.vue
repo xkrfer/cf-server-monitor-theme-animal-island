@@ -9,7 +9,7 @@ import ServerCard from '../components/ServerCard.vue'
 const { needle, group } = toRefs(filters)
 const saving = ref(false),
   feedback = ref('')
-for (const site of sites.filter((s) => s.config))
+for (const site of sites)
   useFeed(site, async (refresh) => {
     const { servers } = await list(site, refresh)
     return servers.map((s) => s.id)

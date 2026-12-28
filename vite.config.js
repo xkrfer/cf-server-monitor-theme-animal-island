@@ -89,7 +89,12 @@ export default defineConfig(async ({ mode, command }) => {
           this.emitFile({
             type: 'asset',
             fileName: 'assets/credits.txt',
-            source: readFileSync('THIRD-PARTY.txt', 'utf8'),
+            source: [
+              'Animal Island · 动森小岛',
+              readFileSync('LICENSE', 'utf8').trimEnd(),
+              'Third-party licenses',
+              readFileSync('THIRD-PARTY.txt', 'utf8'),
+            ].join('\n\n'),
           })
         },
         transformIndexHtml(html) {
