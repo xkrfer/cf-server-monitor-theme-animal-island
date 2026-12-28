@@ -24,7 +24,7 @@ try {
         document.body.innerText.slice(0, 120),
       ]),
     )
-    await page.screenshot({ path: 'preview/' + name + '.png', fullPage })
+    await page.screenshot({ path: 'preview/' + name + '.png', fullPage, animations: 'disabled' })
   }
   await page.locator('a.server').first().waitFor()
   await shot('dashboard')
