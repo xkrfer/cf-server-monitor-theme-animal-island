@@ -2,12 +2,16 @@
 import { computed, ref, watchEffect } from 'vue'
 import { t, localeInfo, sites } from '../utils/config'
 import { probeTime } from '../utils/probes'
-import { bytes, mb, pct, num, valid, uptime, osIcon, online, nodes, probe, present } from '../utils/metrics'
+import { bytes, mb, pct, num, valid, uptime, osIcon, online, nodes, probe, present, level } from '../utils/metrics'
+import { useNearScreen } from '../composables/nearScreen'
+import { portraitIndex } from '../utils/servers'
 import Plot from './Plot.vue'
 import Billing from './Billing.vue'
-const p = defineProps({ s: Object, site: Object, index: Number, compact: Boolean, detail: Boolean })
+const p = defineProps({ s: Object, site: Object, compact: Boolean, detail: Boolean })
+const card = ref()
+const near = useNearScreen(card, p.detail)
 const portraits = import.meta.glob('../assets/friend*.webp', { eager: true, import: 'default' })
-const portrait = computed(() => portraits['../assets/friend' + (p.index % 9) + '.webp'])
+const portrait = computed(() => portraits['../assets/friend' + portraitIndex(p.s.id) + '.webp'])
 const detailStatus = ref(false)
 watchEffect((cleanup) => {
   if (!p.detail) return
@@ -29,7 +33,6 @@ const gauges = computed(() => [
   [t('内存', 'RAM'), pct(p.s.ram_used, p.s.ram_total), mb(p.s.ram_used) + ' / ' + mb(p.s.ram_total)],
   [t('磁盘', 'Disk'), pct(p.s.disk_used, p.s.disk_total), mb(p.s.disk_used) + ' / ' + mb(p.s.disk_total)],
 ])
-const level = (v) => (!valid(v) ? '' : Number(v) >= 90 ? 'hot' : Number(v) >= 70 ? 'warn' : 'ok')
 const cursor = ref(null)
 const tipBelow = ref(false)
 const probeNodes = computed(() => nodes(p.site.config).slice(0, 4))
@@ -38,14 +41,14 @@ const paths = computed(() => {
   return ['ping', 'loss']
     .flatMap((type) => {
       if (!Array.isArray(p.s[type])) return []
-      const points = p.s[type]
+      const points = !near.value ? p.s[type] : p.s[type]
         .map((row) => ({ ...row, timestamp: probeTime(row) }))
         .filter((row) => Number.isFinite(row.timestamp) && row.timestamp > 0)
         .sort((a, b) => a.timestamp - b.timestamp)
       const label = type === 'ping' ? t('延迟', 'RTT') : t('丢包', 'Loss')
       return points.length ? [{ type, label, points }] : []
     })
-    .filter((path) => path.points.some((row) => probeNodes.value.some((n) => present(row[n.id]))))
+    .filter((path) => path.points.some((row) => probeNodes.value.some((n) => present(row?.[n.id]))))
 })
 const probeLines = computed(() =>
   probeNodes.value.filter((n) => paths.value.some((path) => path.points.some((row) => present(row[n.id])))),
@@ -72,6 +75,7 @@ const to = computed(() => ({
 </script>
 <template>
   <component
+    ref="card"
     :is="detail ? 'article' : 'RouterLink'"
     :to="detail ? undefined : to"
     class="server"
@@ -92,6 +96,7 @@ const to = computed(() => ({
               :src="site.base + '/flags/' + s.region.toLowerCase() + '.svg'"
             />
           </Tip>
+          <span v-else-if="s.region" class="region" :title="s.region">{{ s.region }}</span>
           <span v-if="s.server_group" class="grp">{{ s.server_group }}</span>
           <img v-if="s.os" class="os" alt="" :src="site.base + '/os-icons/' + osIcon(s.os)" />
           <span>{{ s.os }}</span>
@@ -130,7 +135,8 @@ const to = computed(() => ({
     >
       <template v-for="{ points, label, type } in paths" :key="type">
         <span class="mini">{{ label }}</span>
-        <Plot v-model:cursor="cursor" :start="start" :end="end" :rows="points" :lines="probeLines" mini />
+        <Plot v-if="near" v-model:cursor="cursor" :start="start" :end="end" :rows="points" :lines="probeLines" mini />
+        <div v-else class="plot-space"></div>
       </template>
       <div
         v-if="cursor != null"
@@ -148,6 +154,6 @@ const to = computed(() => ({
         </template>
       </div>
     </div>
-    <Billing v-if="!compact" :server="s" :flags="flags" />
+    <Billing v-if="!compact" :server="s" :flags="flags" :near="near" />
   </component>
 </template>

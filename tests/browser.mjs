@@ -47,6 +47,7 @@ async function run({
   billing = false,
   touch = false,
   liveProbes = false,
+  features = false,
   slow = false,
   brokenAsset = '',
 }) {
@@ -187,6 +188,14 @@ async function run({
           { ts: base + 2, ct: 2.5, cu: 0 },
           { ts: base + 9, ct: 1, cu: 0 },
         ]
+        if (features) {
+          const nodes = data.servers
+          data.servers = Array.from({ length: 60 }, (_, i) => ({ ...nodes[i % 6], id: 'node-' + i }))
+          Object.assign(data.servers[0], { name: '龘𠮷䶮 · 霞ヶ関', region: '鄠邑', server_group: '瓯海' })
+          Object.assign(data.servers[1], { traffic_limit: '50' })
+          Object.assign(data.servers[2], { traffic_limit: '100' })
+          data.servers[59] = { ...nodes[0], id: 'node-59' }
+        }
       }
       if (path === '/api/history/all') {
         data = data.map((r) => ({ ...r, gpu_info: JSON.stringify([{ id: '1', name: 'GPU A', info: 18 }]) }))
@@ -311,6 +320,53 @@ async function run({
       return
     }
     await page.locator('.connection.live').waitFor()
+    if (features) {
+      const cards = page.locator('a.server')
+      const card = (i) => page.locator('a.server[href="#/server/node-' + i + '"]')
+      await card(0).locator('[role=timer]').waitFor()
+      assert.equal(await cards.count(), 60)
+      assert.equal(await card(0).locator('h2').textContent(), '龘𠮷䶮 · 霞ヶ関')
+      assert.equal(await card(0).locator('.region').textContent(), '鄠邑')
+      assert.equal(await card(0).locator('.grp').textContent(), '瓯海')
+      assert.equal(await card(0).locator('.traffic-meter.ok').count(), 1)
+      assert.equal(await card(1).locator('.traffic-meter.warn').getAttribute('aria-valuenow'), '80')
+      assert.equal(await card(2).locator('.traffic-meter.hot').getAttribute('aria-valuenow'), '100')
+      assert.equal(await card(2).locator('.traffic-meter > div').evaluate((el) => el.style.width), '100%')
+      assert.equal(await card(4).locator('.traffic-meter').count(), 0)
+      assert.equal(await card(5).locator('.traffic-meter').count(), 0)
+      assert.equal(await card(1).locator('.expiry.warn').count(), 1)
+      assert.equal(await card(2).locator('.expiry.hot').count(), 1)
+      assert.equal(await card(5).locator('.expiry.past').count(), 1)
+      assert.ok(await page.locator('.server .ui').count() < 30)
+      assert.equal(await card(59).locator('.tiny svg, [role=timer]').count(), 0)
+      await card(59).scrollIntoViewIfNeeded()
+      await card(59).locator('[role=timer]').waitFor()
+      await card(59).locator('.tiny svg').first().waitFor()
+      await card(0).locator('[role=timer]').waitFor({ state: 'detached' })
+      await card(0).locator('h2').hover()
+      await card(0).locator('[role=tooltip]').filter({ hasText: '龘𠮷䶮' }).waitFor()
+      await card(0).locator('.gauge').first().hover()
+      await card(0).locator('.gauges [role=tooltip]').waitFor()
+      assert.equal(await page.locator('.tip-layer').count(), 1)
+      const avatar = await card(0).locator('.portrait').getAttribute('src')
+      await page.locator('.sort-select').click()
+      await page.getByRole('option', { name: 'CPU', exact: true }).click()
+      await page.locator('.sort-direction button').click()
+      await page.waitForFunction(() => document.querySelector('a.server .gauge b').textContent === '0%')
+      await page.locator('.input input').fill('鄠邑')
+      await page.waitForFunction(() => document.querySelectorAll('a.server').length === 1)
+      assert.equal(await cards.first().locator('.portrait').getAttribute('src'), avatar)
+      await card(0).locator('h2').click()
+      await page.locator('.detail .portrait').waitFor()
+      assert.equal(await page.locator('.detail .portrait').getAttribute('src'), avatar)
+      await page.goto(origin + '/#/server/node-3')
+      await page.locator('.detail .server h2').filter({ hasText: '洛杉矶' }).waitFor()
+      const detailAvatar = await page.locator('.detail .portrait').getAttribute('src')
+      await page.reload()
+      await page.locator('.detail .portrait').waitFor()
+      assert.equal(await page.locator('.detail .portrait').getAttribute('src'), detailAvatar)
+      return
+    }
     if (billing || touch) {
       const cards = page.locator('a.server')
       const card = cards.first()
@@ -411,7 +467,7 @@ async function run({
       return
     }
     const select = async (label) => {
-      await page.locator('.toolbar .select').click()
+      await page.locator('.toolbar .group-select, .detail .toolbar .select').click()
       await page.getByText(label, { exact: true }).last().click()
     }
     const switchLang = async (label) => {
@@ -688,6 +744,7 @@ try {
       console.log('PASS', priv ? 'private' : 'public', turn ? 'Turnstile' : 'no Turnstile')
     }
   for (const opts of [
+    { features: true },
     { configRetry: true },
     { configRetry: true, multi: true },
     { billing: true },

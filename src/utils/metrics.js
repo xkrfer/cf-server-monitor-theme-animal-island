@@ -3,6 +3,7 @@ export const present = (x) => x !== false && x !== undefined
 export const valid = (x) => x != null && x !== false && Number.isFinite(Number(x))
 export const online = (s) => Date.now() - Number(s.last_updated) < 300000
 export const pct = (used, total) => (valid(used) && total > 0 ? (100 * used) / total : undefined)
+export const level = (v) => (!valid(v) ? '' : Number(v) >= 90 ? 'hot' : Number(v) >= 70 ? 'warn' : 'ok')
 export const num = (v, places = 1) => (valid(v) ? String(+Number(v).toFixed(places)) : '—')
 export function bytes(value, speed = false) {
   if (!valid(value)) return '—'
@@ -83,11 +84,12 @@ export function traffic(s) {
     dl: [down, t('本月下行', 'Downloaded')],
     max: [Math.max(up, down), t('上下行取大', 'Larger direction')],
   }[s.traffic_calc_type] || [up + down, t('本月流量', 'Monthly traffic')]
-  if (!valid(used) && !limit) return null
+  const hasLimit = Number.isFinite(limit) && limit > 0
+  if (!valid(used) && !hasLimit) return null
   return {
     label: valid(used) ? label : t('流量总额', 'Traffic limit'),
     used: valid(used) ? bytes(used) : '',
-    limit: limit ? bytes(limit) : '',
-    exact: limit ? Number(match[1]) + ' ' + unit : '',
+    limit: hasLimit ? bytes(limit) : '',
+    percent: hasLimit ? pct(used, limit) : undefined,
   }
 }

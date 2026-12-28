@@ -1,10 +1,6 @@
 <script setup>
-import { onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue'
-import { createRoot } from 'react-dom/client'
-import { createElement as el } from 'react'
-import { Tooltip } from 'animal-island-ui'
-import { CardTooltip } from './CardTooltip'
-import { lang } from '../utils/config'
+import { onBeforeUnmount, ref, useId, watch } from 'vue'
+import { hideTip, showTip } from './sharedTip'
 
 const props = defineProps({
   text: String,
@@ -12,56 +8,44 @@ const props = defineProps({
   block: Boolean,
   touch: String,
 })
-const reactHost = ref()
-const slotHost = ref()
-let root
-let triggerEl = null
-
-function attachSlot(node) {
-  triggerEl = node
-  if (node && slotHost.value && slotHost.value.parentNode !== node) {
-    node.appendChild(slotHost.value)
-  }
+const target = ref()
+const id = useId()
+let timer, held, touching
+function show(update = false) {
+  showTip(target.value, { id, text: props.text, placement: props.placement }, update)
 }
-
-function paint() {
-  if (!root) return
-  if (!props.text) {
-    root.render(el('span', { ref: attachSlot, className: 'tip-trigger' }))
-    return
-  }
-  root.render(
-    el(
-      props.touch ? CardTooltip : Tooltip,
-      {
-        touch: props.touch,
-        title: props.text,
-        placement: props.placement,
-        variant: 'island',
-        bordered: true,
-        className: props.block ? 'tip-block' : undefined,
-      },
-      el('span', { ref: attachSlot, className: 'tip-trigger' }),
-    ),
-  )
+function cancel() {
+  clearTimeout(timer)
 }
-
-onMounted(() => {
-  root = createRoot(reactHost.value)
-  paint()
-})
-onUpdated(paint)
-watch(lang, () => paint())
+function down(e) {
+  cancel()
+  held = false
+  touching = e.pointerType === 'touch'
+  if (!touching || !props.touch || !props.text) return
+  timer = setTimeout(() => {
+    held = true
+    show()
+  }, 450)
+}
+function click(e) {
+  if (!touching || !props.text || (props.touch !== 'tap' && !held)) return
+  e.preventDefault()
+  e.stopPropagation()
+  target.value.focus({ preventScroll: true })
+  show()
+}
+watch(() => [props.text, props.placement], () => show(true))
 onBeforeUnmount(() => {
-  if (slotHost.value && reactHost.value?.parentNode && slotHost.value.parentNode === triggerEl) {
-    reactHost.value.parentNode.appendChild(slotHost.value)
-  }
-  root?.unmount()
+  cancel()
+  hideTip(target.value)
 })
 </script>
 <template>
-  <span class="tip-wrap" :class="{ block }">
-    <span ref="reactHost" class="tip-react"></span>
-    <span ref="slotHost" class="tip-slot"><slot /></span>
-  </span>
+  <span ref="target" class="tip-wrap" :class="{ block }" :tabindex="touch && text ? -1 : undefined"
+    @pointerenter="$event.pointerType !== 'touch' && show()"
+    @pointerleave="$event.pointerType !== 'touch' && hideTip(target)"
+    @pointerdown="down" @pointerup="cancel" @pointercancel="cancel"
+    @contextmenu="touching && touch && $event.preventDefault()"
+    @click.capture="click" @focusout="hideTip(target)"
+  ><slot /></span>
 </template>

@@ -3,10 +3,30 @@ import { computed, ref, toRefs, watch } from 'vue'
 import { t, sites, primary, layout, jwt, filters } from '../utils/config'
 import { list, saveLayout } from '../utils/api'
 import { useFeed } from '../composables/live'
+import { sortCards } from '../utils/servers'
 import Overview from '../components/Overview.vue'
 import ServerCard from '../components/ServerCard.vue'
 
-const { needle, group } = toRefs(filters)
+const { needle, group, sort, descending } = toRefs(filters)
+const sortOptions = computed(() => [
+  { key: 'default', label: t('默认排序', 'Default') },
+  { key: 'cpu', label: 'CPU' },
+  { key: 'ram', label: t('内存', 'RAM') },
+  { key: 'latency', label: t('平均延迟', 'Avg. RTT') },
+  { key: 'expiry', label: t('到期时间', 'Expires') },
+  { key: 'value', label: t('剩余价值', 'Remaining value') },
+])
+const sortTime = ref(Date.now())
+watch(sort, (key, _, cleanup) => {
+  if (key !== 'value') return
+  sortTime.value = Date.now()
+  const timer = setInterval(() => (sortTime.value = Date.now()), 60000)
+  cleanup(() => clearInterval(timer))
+}, { immediate: true })
+function chooseSort(key) {
+  sort.value = key
+  descending.value = ['ram', 'cpu', 'value'].includes(key)
+}
 const saving = ref(false),
   feedback = ref('')
 for (const site of sites)
@@ -15,7 +35,7 @@ for (const site of sites)
     return servers.map((s) => s.id)
   })
 const cards = computed(() =>
-  sites.flatMap((site) => (site.list?.servers || []).map((s, i) => ({ s, site, i }))),
+  sites.flatMap((site) => (site.list?.servers || []).map((s) => ({ s, site }))),
 )
 const groups = computed(() => [
   { key: '*', label: t('全部分组', 'All groups') },
@@ -27,7 +47,7 @@ const groups = computed(() => [
 watch(groups, (items) => {
   if (!items.some((g) => g.key === group.value)) group.value = '*'
 })
-const shown = computed(() =>
+const filtered = computed(() =>
   cards.value.filter(
     ({ s }) =>
       (group.value === '*' || s.server_group === group.value) &&
@@ -37,6 +57,7 @@ const shown = computed(() =>
         .includes(needle.value.trim().toLowerCase()),
   ),
 )
+const shown = computed(() => sortCards(filtered.value, sort.value, descending.value, sortTime.value))
 const loadingList = computed(
   () => !sites.some((s) => s.list) && !sites.some((s) => s.error || s.status === 'failed'),
 )
@@ -82,11 +103,20 @@ async function save() {
         />
         <Ui
           kind="select"
+          class="group-select"
           :value="group"
           :label="t('分组', 'Group')"
           :options="groups"
           @change="(v) => (group = v)"
         />
+        <div class="sorting">
+          <Ui kind="select" class="sort-select" :value="sort" :label="t('排序', 'Sort')"
+            :options="sortOptions" @change="chooseSort" />
+          <Ui v-if="sort !== 'default'" class="sort-direction" kind="icon"
+            :icon="descending ? 'descending' : 'ascending'"
+            :label="descending ? t('切换为升序', 'Sort ascending') : t('切换为降序', 'Sort descending')"
+            @press="descending = !descending" />
+        </div>
         <div class="toggle">
           <Ui
             v-for="k in ['grid', 'list']"
@@ -128,11 +158,10 @@ async function save() {
     </div>
     <div v-else class="cards" :class="layout">
       <ServerCard
-        v-for="{ s, site, i } in shown"
+        v-for="{ s, site } in shown"
         :key="site.index + ':' + s.id"
         :s="s"
         :site="site"
-        :index="i"
         :compact="layout === 'list'"
       />
     </div>

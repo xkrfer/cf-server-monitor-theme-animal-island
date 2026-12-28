@@ -10,7 +10,6 @@ import Plot from '../components/Plot.vue'
 const route = useRoute(),
   id = route.params.id
 const site = sites[Number(route.query.site)] || primary
-const index = Math.max(0, site.list?.servers.findIndex((s) => s.id === id) ?? 0)
 const current = ref(),
   cursor = ref(null),
   rows = shallowRef([]),
@@ -236,7 +235,7 @@ const charts = computed(() => {
     </div>
     <template v-if="current">
       <div class="details">
-        <ServerCard :s="current" :site="site" :index="index" detail />
+        <ServerCard :s="current" :site="site" detail />
         <div class="panel specs">
           <section v-if="specGroups.hardware.length" class="spec-group">
             <h3><Art name="Cpu" :size="18" />{{ t('硬件与系统', 'System & Hardware') }}</h3>

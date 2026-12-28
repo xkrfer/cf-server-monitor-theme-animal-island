@@ -1,0 +1,56 @@
+import { parseExpiry, remainingValue } from './billing.js'
+
+export function portraitIndex(id) {
+  let hash = 0
+  for (const c of String(id)) hash = (Math.imul(hash, 31) + c.codePointAt(0)) >>> 0
+  return hash % 9
+}
+
+function number(value) {
+  return value != null && value !== false && String(value).trim() && Number.isFinite(+value) && +value >= 0
+    ? +value
+    : null
+}
+function latency(s) {
+  const values = []
+  for (const line of ['ct', 'cu', 'cm', 'bd']) {
+    let value = s['ping_' + line]
+    if (value === undefined && Array.isArray(s.ping))
+      value = s.ping.findLast((row) => row?.[line] !== undefined)?.[line]
+    const ms = number(value)
+    if (ms != null) values.push(ms)
+  }
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
+}
+function sortValue({ s, site }, key, now) {
+  if (key === 'cpu') return number(s.cpu)
+  if (key === 'ram') {
+    const used = number(s.ram_used)
+    return used != null && number(s.ram_total) > 0 ? used / s.ram_total : null
+  }
+  const flags = { ...site.list?.sysConfig, ...s.sysConfig }
+  if (key === 'latency') return flags.show_three_net_details ? latency(s) : null
+  if (!flags.show_expire) return null
+  const expiry = parseExpiry(s.expire_date)
+  if (!expiry) return null
+  if (key === 'expiry') return expiry.ms
+  if (key !== 'value' || !flags.show_price) return null
+  const amount = Number(s.price) === -1 ? 0 : number(s.price)
+  if (amount == null) return null
+  return amount === 0 ? 0 : remainingValue(amount, s.billing_cycle, expiry, now)
+}
+
+export function sortCards(cards, key, descending, now = Date.now()) {
+  if (key === 'default') return cards
+  // Compute once per card. A stable sort preserves the backend order on ties.
+  return cards.map((card) => ({ card, value: sortValue(card, key, now) }))
+    .sort((a, b) => {
+      if (a.value == null || b.value == null) return Number(a.value == null) - Number(b.value == null)
+      if (key === 'value') {
+        const currency = String(a.card.s.currency ?? '').localeCompare(String(b.card.s.currency ?? ''))
+        if (currency) return currency
+      }
+      return descending ? b.value - a.value : a.value - b.value
+    })
+    .map((item) => item.card)
+}

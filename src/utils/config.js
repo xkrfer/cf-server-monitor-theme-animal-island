@@ -73,7 +73,7 @@ export function cycleTheme() {
 export const dark = computed(() =>
   preference.value === 'auto' ? darkSystem.value : preference.value === 'dark',
 )
-export const filters = reactive({ needle: '', group: '*' })
+export const filters = reactive({ needle: '', group: '*', sort: 'default', descending: false })
 export const layout = ref('grid')
 export function applyConfig(c) {
   const configured = normalizeLang(c.default_language)

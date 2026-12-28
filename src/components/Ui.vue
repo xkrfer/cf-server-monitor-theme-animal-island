@@ -1,9 +1,9 @@
 <script setup>
-import { onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue'
-import { lang, t } from '../utils/config'
+import { onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
+import { t } from '../utils/config'
+import { warningDays } from '../utils/billing'
 import { createRoot } from 'react-dom/client'
 import { createElement as el } from 'react'
-import { CardTooltip } from './CardTooltip'
 import {
   Button,
   Select,
@@ -21,6 +21,8 @@ import {
   SearchIcon,
   GridIcon,
   ListIcon,
+  SortAscIcon,
+  SortDescIcon,
   SettingsIcon,
   LoginIcon,
   MoonIcon,
@@ -53,6 +55,8 @@ let root
 const icons = {
   grid: GridIcon,
   list: ListIcon,
+  ascending: SortAscIcon,
+  descending: SortDescIcon,
   admin: SettingsIcon,
   login: LoginIcon,
   dark: MoonIcon,
@@ -81,7 +85,7 @@ function paint() {
   else if (kind === 'select') item = el(Select, { value, options, onChange: change, 'aria-label': label })
   else if (kind === 'title') item = el(Title, { color: 'app-teal', size: 'middle' }, label)
   else if (kind === 'countup') {
-    const counter = el(CountUp, {
+    item = el(CountUp, {
       end: value,
       prefix: prefix ? el('span', { style: { fontSize: '1.35em', color: '#8b7355', marginRight: '2px' } }, prefix) : undefined,
       decimalPlaces: 2,
@@ -91,18 +95,20 @@ function paint() {
       size: 'small',
       style: { padding: '4px 8px' },
     })
-    item = tip ? el(CardTooltip, { title: tip, touch: 'tap', placement }, counter) : counter
   } else if (kind === 'countdown') {
-    const timer = el(Countdown, {
+    item = el(Countdown, {
       key: value,
       value,
       format: t('DD天 HH:mm:ss', 'DDd HH:mm:ss'),
+      reminder: [
+          { seconds: warningDays[0] * 86400, color: 'var(--animal-counter-warn)' },
+          { seconds: warningDays[1] * 86400, color: 'var(--animal-counter-hot)' },
+      ],
       variant: 'island',
       size: 'small',
       style: { padding: '4px 8px' },
       onFinish: () => emit('finish', value),
     })
-    item = tip ? el(CardTooltip, { title: tip, touch: 'tap', placement }, timer) : timer
   } else if (kind === 'backtop')
     item = el(BackTop, { visibilityHeight: 180, duration: reducedMotion.matches ? 1 : 350 })
   else if (kind === 'loading')
@@ -150,10 +156,8 @@ function paint() {
 }
 onMounted(() => {
   root = createRoot(host.value)
-  paint()
+  watchEffect(paint, { flush: 'post' })
 })
-onUpdated(paint)
-watch(lang, () => root && paint())
 onBeforeUnmount(() => root.unmount())
 </script>
 <template><span ref="host" class="ui" :class="kind"></span></template>

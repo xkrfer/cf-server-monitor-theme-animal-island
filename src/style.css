@@ -1,5 +1,8 @@
 :root {
-  --animal-text-color: #654b37;
+  --animal-ink: #654b37;
+  --animal-text-color: var(--animal-ink);
+  --animal-counter-warn: #ab5809;
+  --animal-counter-hot: #bc4030;
   --animal-text-color-secondary: #8b7760;
   --animal-bg-color: #fff8e5;
   --animal-paper: #fffdf5;
@@ -109,22 +112,35 @@ a:focus-visible {
   display: block;
   width: 100%;
 }
-.tip-wrap,
-.tip-react,
-.tip-trigger,
-.tip-slot {
+.tip-wrap {
+  position: relative;
   display: inline-flex;
   align-items: center;
   min-width: 0;
 }
-.tip-wrap.block,
-.tip-wrap.block .tip-react,
-.tip-wrap.block .tip-block,
-.tip-wrap.block .tip-trigger,
-.tip-wrap.block .tip-slot {
+.tip-wrap.block {
   display: block;
   width: 100%;
-  min-width: 0;
+}
+.tip-layer,
+.tip-layer > div {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.tip-layer [role='tooltip'] {
+  pointer-events: none;
+  white-space: normal;
+  letter-spacing: normal;
+  line-height: 1.5;
+}
+/* These library surfaces stay cream in both themes. */
+.tip-layer,
+.ui [role='tooltip'],
+.ui.countdown,
+.ui.countup {
+  --animal-text-color: var(--animal-ink);
 }
 .skeleton-card {
   pointer-events: none;
@@ -163,9 +179,18 @@ a:focus-visible {
 .toggle .icon button {
   width: 40px;
 }
-.meta .grp {
+.meta .grp,
+.meta .region {
   flex-shrink: 0;
   max-width: 39%;
+}
+.brand b,
+.who h2,
+.meta,
+.probe-head,
+.spec-foot dd {
+  font-family: Nunito, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC",
+    "Hiragino Sans", "SimSun-ExtB", system-ui, sans-serif;
 }
 .meta > .tip-wrap,
 .meta img {
@@ -403,6 +428,18 @@ h1 small {
 .tools {
   gap: 14px;
 }
+.sorting {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.sorting .sort-select {
+  width: 156px;
+}
+.sort-direction button {
+  width: 38px;
+}
 .input {
   width: 225px;
 }
@@ -539,13 +576,15 @@ h2 {
     width 0.35s var(--animal-motion-ease),
     background-color 0.25s var(--animal-motion-ease);
 }
-.gauge.warn .track div {
+.gauge.warn .track div,
+.traffic-meter.warn div {
   background-color: var(--animal-gauge-warn);
 }
 .gauge.warn b {
   color: var(--animal-warn-text);
 }
-.gauge.hot .track div {
+.gauge.hot .track div,
+.traffic-meter.hot div {
   background-color: var(--animal-gauge-hot);
 }
 .gauge.hot b {
@@ -851,7 +890,8 @@ dd {
   touch-action: pan-y pinch-zoom;
   user-select: none;
 }
-.tiny svg {
+.tiny svg,
+.plot-space {
   height: 28px;
 }
 .plot.inspecting .axis b {
@@ -879,6 +919,16 @@ dd {
   }
 }
 @media (max-width: 1020px) {
+  .toolbar {
+    flex-wrap: wrap;
+  }
+  .tools {
+    width: 100%;
+  }
+  .tools .input {
+    flex: 1;
+    min-width: 0;
+  }
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -995,6 +1045,32 @@ dd {
   }
 }
 @media (max-width: 665px) {
+  .tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    row-gap: 9px;
+  }
+  .tools .input {
+    grid-column: 1 / 3;
+    width: 100%;
+  }
+  .tools .toggle {
+    grid-area: 1 / 3;
+  }
+  .sorting {
+    grid-column: 2 / 4;
+  }
+  .tools .group-select,
+  .tools .sort-select {
+    width: 100%;
+    min-width: 0;
+    flex-shrink: 1;
+  }
+  .tools .select [role='combobox'] {
+    padding-inline: 9px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
   .wrap {
     width: 92%;
   }
@@ -1147,9 +1223,6 @@ dd {
   .meta {
     font-size: 12px;
   }
-  .tools {
-    flex-wrap: wrap;
-  }
   .rates span {
     gap: 2px;
   }
@@ -1162,12 +1235,6 @@ dd {
   }
 }
 @media (max-width: 360px) {
-  .tools .input {
-    flex-basis: 100%;
-  }
-  .tools .select {
-    flex: 1;
-  }
   .rates {
     font-size: 11px;
   }

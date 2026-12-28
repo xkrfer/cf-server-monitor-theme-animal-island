@@ -1,4 +1,11 @@
 const DAY = 86_400_000
+export const warningDays = [7, 3]
+export function expiryStage(left) {
+  if (left <= 0) return 'expired'
+  if (left <= warningDays[1] * DAY) return 'hot'
+  if (left <= warningDays[0] * DAY) return 'warn'
+  return ''
+}
 const fixedDays = { day: 1, week: 7, thirty_days: 30 }
 const calendarMonths = {
   month: 1,

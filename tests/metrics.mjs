@@ -1,7 +1,44 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseExpiry, remainingValue } from '../src/utils/billing.js'
+import { parseExpiry, remainingValue, expiryStage } from '../src/utils/billing.js'
+import { sortCards, portraitIndex } from '../src/utils/servers.js'
 import { appendProbes, probeTime } from '../src/utils/probes.js'
+
+test('expiry warning boundaries include exactly seven days and three days', () => {
+  const day = 86400000
+  assert.deepEqual([7 * day + 1, 7 * day, 3 * day + 1, 3 * day, 1, 0, -1].map(expiryStage),
+    ['', 'warn', 'warn', 'hot', 'hot', 'expired', 'expired'])
+})
+
+test('sort uses percentages and valid samples, keeping ties stable and missing values last', () => {
+  const site = { list: { sysConfig: { show_three_net_details: true } } }
+  const cards = [
+    { cpu: 18, ram_used: 500, ram_total: 1000, ping_ct: 50, ping_cu: 0, ping_bd: false },
+    { cpu: null, ram_used: 25, ram_total: 100, ping_ct: null, ping: [{ ct: 2 }] },
+    { cpu: 18, ram_used: 40, ram_total: 0, ping: [{ ct: 40 }, { ct: 8 }] },
+    { cpu: 0, ram_used: 90, ram_total: 100, ping_ct: 1, sysConfig: { show_three_net_details: false } },
+  ].map((s, i) => ({ site, s: { ...s, id: 'node-' + i }, i }))
+  const order = (key, desc) => sortCards(cards, key, desc).map((card) => card.i)
+  assert.deepEqual(order('cpu', true), [0, 2, 3, 1])
+  assert.deepEqual(order('cpu', false), [3, 0, 2, 1])
+  assert.deepEqual(order('ram', false), [1, 0, 3, 2])
+  assert.deepEqual(order('latency', false), [2, 0, 1, 3])
+  assert.deepEqual(order('default', false), [0, 1, 2, 3])
+  assert.equal(new Set(cards.map(({ s }) => portraitIndex(s.id))).size, 4)
+})
+
+test('billing sort respects hidden fields and separates currencies', () => {
+  const site = { list: { sysConfig: { show_price: true, show_expire: true } } }
+  const cards = [
+    { price: 3 }, { price: 5 }, { price: 4, currency: 'USD' },
+    { price: 10, sysConfig: { show_price: false } },
+    { price: 20, sysConfig: { show_expire: false }, expire_date: '2027-01-01' },
+    { price: 30, expire_date: 'invalid' },
+  ].map((s, i) => ({ i, site, s: { currency: 'CNY', expire_date: '2027-01-02', billing_cycle: 'day', ...s } }))
+  const order = (key) => sortCards(cards, key, true, parseExpiry('2027-01-01').ms).map(({ i }) => i)
+  assert.deepEqual(order('value'), [1, 0, 2, 3, 4, 5])
+  assert.deepEqual(order('expiry'), [0, 1, 2, 3, 4, 5])
+})
 
 test('date-only expiry is local midnight and explicit offsets are preserved', () => {
   assert.equal(parseExpiry('2027-01-23').ms, new Date(2027, 0, 23).getTime())

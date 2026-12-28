@@ -2,6 +2,7 @@ import { defineConfig, loadEnv } from 'vite'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import vue from '@vitejs/plugin-vue'
+import { uiFonts } from './scripts/ui-fonts.mjs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import * as icons from 'naive-icons'
@@ -80,6 +81,7 @@ export default defineConfig(async ({ mode, command }) => {
     base: './',
     publicDir: false,
     plugins: [
+      uiFonts,
       vue(),
       iconPlugin,
       demo && (await import('./demo/plugin.mjs')).default(),

@@ -1,16 +1,29 @@
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '../utils/config'
-import { price, traffic } from '../utils/metrics'
-import { parseExpiry, remainingValue } from '../utils/billing'
+import { level, price, traffic } from '../utils/metrics'
+import { expiryStage, parseExpiry, remainingValue, warningDays } from '../utils/billing'
 
-const props = defineProps({ server: Object, flags: Object })
+const props = defineProps({ server: Object, flags: Object, near: Boolean })
 const cost = computed(() => props.flags.show_price && price(props.server))
 const usage = computed(() => props.flags.show_tf && traffic(props.server))
 const expiry = computed(() => props.flags.show_expire ? parseExpiry(props.server.expire_date) : null)
-const finished = ref(null)
 const now = ref(Date.now())
-const expired = computed(() => finished.value === expiry.value?.ms || expiry.value?.ms <= now.value)
+const stage = computed(() => expiryStage(expiry.value?.ms - now.value))
+const expired = computed(() => stage.value === 'expired')
+// Wake up at the next colour change, even if nobody hovers over the price.
+watch([expiry, () => props.near], ([end, near], _, cleanup) => {
+  if (!end || !near) return
+  let timer
+  function update() {
+    now.value = Date.now()
+    const left = end.ms - now.value
+    const days = [...warningDays, 0].find((days) => days * 86400000 < left)
+    if (days != null) timer = setTimeout(update, Math.min(86400000, left - days * 86400000))
+  }
+  update()
+  cleanup(() => clearTimeout(timer))
+}, { immediate: true })
 let tick
 function refreshQuote() {
   now.value = Date.now()
@@ -39,37 +52,32 @@ const expiryTip = computed(() =>
     <div class="quota" v-if="usage">
       <span>{{ usage.label }}{{ usage.used && usage.limit ? t(' / 总额', ' / limit') : '' }}</span>
       <strong>{{ usage.used }}<span v-if="usage.used && usage.limit"> / </span>{{ usage.limit }}</strong>
+      <div v-if="usage.percent != null" class="track traffic-meter" :class="level(usage.percent)"
+        role="progressbar" :aria-label="usage.label"
+        :aria-valuenow="Math.min(100, usage.percent)" :aria-valuetext="usage.used + ' / ' + usage.limit">
+        <div :style="{ width: Math.min(100, usage.percent) + '%' }"></div>
+      </div>
     </div>
     <div v-if="cost" class="cost" @pointerenter="refreshQuote" @pointerleave="stopQuote"
       @focusin="refreshQuote" @focusout="stopQuote">
       <span>{{ t('费用', 'Cost') }}{{ cost.cycle ? ' / ' + cost.cycle : '' }}</span>
-      <Tip v-if="cost.free" :text="remainingTip" placement="top-start" touch="tap">
-        <strong class="free">{{ t('免费', 'Free') }}</strong>
+      <Tip :text="remainingTip" placement="top-start" touch="tap">
+        <strong v-if="cost.free" class="free">{{ t('免费', 'Free') }}</strong>
+        <strong v-else class="amount">
+          <Ui v-if="near" kind="countup" :value="cost.amount" :prefix="cost.currency || undefined" />
+          <span v-else class="idle">{{ cost.currency }}{{ cost.amount.toFixed(2) }}</span>
+        </strong>
       </Tip>
-      <strong v-else class="amount"
-        ><Ui
-          kind="countup"
-          :value="cost.amount"
-          :prefix="cost.currency || undefined"
-          :tip="remainingTip"
-          placement="top-start"
-      /></strong>
     </div>
-    <div v-if="expiry" class="expiry">
+    <div v-if="expiry" class="expiry" :class="expired ? 'past' : stage">
       <time :datetime="server.expire_date"
         >{{ String(server.expire_date).slice(0, 10) }} {{ t('到期', 'expiry') }}</time
       >
-      <Tip v-if="expired" :text="expiryTip" placement="top-end" touch="tap">
-        <strong class="expired">{{ t('已到期', 'Expired') }}</strong>
+      <Tip :text="expiryTip" placement="top-end" touch="tap">
+        <strong v-if="expired" class="expired">{{ t('已到期', 'Expired') }}</strong>
+        <Ui v-else-if="near" kind="countdown" :value="expiry.ms" @finish="now = $event" />
+        <span v-else class="idle" aria-hidden="true">—</span>
       </Tip>
-      <Ui
-        v-else
-        kind="countdown"
-        :value="expiry.ms"
-        :tip="expiryTip"
-        placement="top-end"
-        @finish="finished = $event"
-      />
     </div>
   </div>
 </template>
@@ -95,6 +103,22 @@ const expiryTip = computed(() =>
 }
 .quota strong {
   color: var(--animal-text-color);
+}
+.traffic-meter {
+  width: 100%;
+  height: 6px;
+  margin-top: 3px;
+}
+.idle {
+  display: inline-block;
+  min-height: 28px;
+}
+.expiry.warn time {
+  color: var(--animal-warn-text);
+}
+.expiry.hot time,
+.expiry.past time {
+  color: var(--animal-down);
 }
 .cost,
 .expiry {
