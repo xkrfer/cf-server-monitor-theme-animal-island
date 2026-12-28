@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, onUpdated, ref } from 'vue'
 import { t } from '../utils/config'
 import { createRoot } from 'react-dom/client'
 import { createElement as el } from 'react'
-import { Button, Select, Input, Title } from 'animal-island-ui'
+import { Button, Select, Input, Title, Countdown, CountUp, BackTop } from 'animal-island-ui'
 import {
   SearchIcon,
   GridIcon,
@@ -17,14 +17,15 @@ import {
 const props = defineProps({
   kind: String,
   label: String,
-  value: String,
+  value: [String, Number],
   options: Array,
   icon: String,
   primary: Boolean,
   disabled: Boolean,
   active: Boolean,
 })
-const emit = defineEmits(['change', 'press'])
+const emit = defineEmits(['change', 'press', 'finish'])
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const host = ref()
 let root
 const icons = {
@@ -54,6 +55,28 @@ function paint() {
     })
   else if (kind === 'select') item = el(Select, { value, options, onChange: change, 'aria-label': label })
   else if (kind === 'title') item = el(Title, { color: 'app-teal', size: 'middle' }, label)
+  else if (kind === 'countup')
+    item = el(CountUp, {
+      end: value,
+      decimalPlaces: 2,
+      isCounting: true,
+      duration: reducedMotion.matches ? 0 : 0.8,
+      variant: 'island',
+      size: 'small',
+      style: { padding: '4px 8px' },
+    })
+  else if (kind === 'countdown')
+    item = el(Countdown, {
+      key: value,
+      value,
+      format: t('DD天 HH:mm:ss', 'DDd HH:mm:ss'),
+      variant: 'island',
+      size: 'small',
+      style: { padding: '4px 8px' },
+      onFinish: () => emit('finish', value),
+    })
+  else if (kind === 'backtop')
+    item = el(BackTop, { visibilityHeight: 180, duration: reducedMotion.matches ? 1 : 350 })
   else
     item = el(
       Button,

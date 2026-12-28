@@ -48,11 +48,46 @@ export function osIcon(os = '') {
 }
 export function price(s) {
   const p = String(s.price ?? '').trim()
-  if (!p) return ''
-  if (['0', '-1'].includes(p)) return t('免费', 'Free')
+  if (!p || !valid(p)) return null
+  const amount = Number(p)
+  if (amount === 0 || amount === -1) return { free: true }
+  if (amount < 0) return null
   const cycle =
-    { month: t('月', 'mo'), year: t('年', 'yr'), quarter: t('季', 'qtr'), day: t('天', 'day') }[
-      s.billing_cycle
-    ] || s.billing_cycle
-  return (s.currency || '') + p + (cycle ? ' / ' + cycle : '')
+    {
+      month: t('月', 'mo'),
+      year: t('年', 'yr'),
+      quarter: t('季', 'qtr'),
+      day: t('天', 'day'),
+      week: t('周', 'wk'),
+      half_year: t('半年', '6 mo'),
+      thirty_days: t('30 天', '30 days'),
+      two_years: t('两年', '2 yr'),
+      three_years: t('三年', '3 yr'),
+      four_years: t('四年', '4 yr'),
+      five_years: t('五年', '5 yr'),
+    }[s.billing_cycle] || s.billing_cycle
+  return { amount, currency: s.currency || '', cycle }
+}
+export function traffic(s) {
+  // Bare limits are GB. Monthly counters arrive in bytes.
+  const match = String(s.traffic_limit ?? '')
+    .trim()
+    .match(/^(\d+(?:\.\d+)?)\s*([kmgtp]?i?b)?$/i)
+  const unit = match?.[2]?.toUpperCase().replace('IB', 'B') || 'GB'
+  const limit = match && Number(match[1]) * 1024 ** ['B', 'KB', 'MB', 'GB', 'TB', 'PB'].indexOf(unit)
+  const counter = (v) => (valid(v) && String(v).trim() && v >= 0 ? Number(v) : NaN)
+  const up = counter(s.net_tx_monthly),
+    down = counter(s.net_rx_monthly)
+  const [used, label] = {
+    ul: [up, t('本月上行', 'Uploaded')],
+    dl: [down, t('本月下行', 'Downloaded')],
+    max: [Math.max(up, down), t('上下行取大', 'Larger direction')],
+  }[s.traffic_calc_type] || [up + down, t('本月流量', 'Monthly traffic')]
+  if (!valid(used) && !limit) return null
+  return {
+    label: valid(used) ? label : t('流量总额', 'Traffic limit'),
+    used: valid(used) ? bytes(used) : '',
+    limit: limit ? bytes(limit) : '',
+    exact: limit ? Number(match[1]) + ' ' + unit : '',
+  }
 }

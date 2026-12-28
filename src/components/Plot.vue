@@ -1,18 +1,18 @@
 <script setup>
-import { computed, ref, useId } from 'vue'
+import { computed, useId } from 'vue'
 import { valid, num, present, bytes } from '../utils/metrics'
 import { t } from '../utils/config'
 import { smoothCurve } from '../utils/curve'
-const p = defineProps({ rows: Array, lines: Array, mini: Boolean, unit: String })
+const p = defineProps({ rows: Array, lines: Array, mini: Boolean, unit: String, start: Number, end: Number })
 const plotId = useId()
-const pointer = ref(null)
-const at = (r) => Number(r.timestamp ?? r.ts)
+const cursor = defineModel('cursor', { type: Number })
 const width = 500,
   height = computed(() => (p.mini ? 38 : 132))
 const values = computed(() => p.lines.map((line) => p.rows.map((r) => r[line.id])))
 const max = computed(() => Math.max(1, ...values.value.flat().filter(valid)))
-const times = computed(() => p.rows.map(at))
-const x = (i) => (width * (times.value[i] - times.value[0])) / (times.value.at(-1) - times.value[0] || 1)
+const times = computed(() => p.rows.map((r) => r.timestamp))
+const position = (time) => (width * (time - p.start)) / (p.end - p.start || 1)
+const x = (i) => position(times.value[i])
 const y = (n) => height.value - 4 - ((height.value - 8) * n) / max.value
 const curves = computed(() =>
   values.value.map((series) =>
@@ -23,22 +23,26 @@ const curves = computed(() =>
     ),
   ),
 )
-const active = computed(() => {
-  if (pointer.value === null) return p.rows.length - 1
-  let best = 0
-  for (let i = 1; i < p.rows.length; i++)
-    if (Math.abs(x(i) - pointer.value) < Math.abs(x(best) - pointer.value)) best = i
-  return best
-})
+// Matching the timestamp avoids reading unrelated samples from sparse series.
+const active = computed(() => times.value.indexOf(cursor.value))
 // A real-time update may only include one of the plotted series.
 function legendValue(j) {
   const series = values.value[j]
-  if (pointer.value !== null) return series[active.value]
+  if (cursor.value != null) return series[active.value]
   return series.findLast((v) => v !== undefined)
 }
 function inspect(e) {
   const box = e.currentTarget.getBoundingClientRect()
-  pointer.value = (width * (e.clientX - box.left)) / box.width
+  const target = p.start + ((p.end - p.start) * (e.clientX - box.left)) / box.width
+  const ts = times.value
+  let lo = 0,
+    hi = ts.length - 1
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (ts[mid] < target) lo = mid + 1
+    else hi = mid
+  }
+  cursor.value = lo > 0 && target - ts[lo - 1] < ts[lo] - target ? ts[lo - 1] : ts[lo]
 }
 const stamp = (v) =>
   new Date(v).toLocaleString([], {
@@ -53,10 +57,10 @@ const format = (n) =>
   n === null ? t('超时', 'Timeout') : !valid(n) ? '—' : p.unit === 'B/s' ? bytes(n, true) : num(n, 2) + p.unit
 </script>
 <template>
-  <div class="plot" :class="{ tiny: mini }">
+  <div class="plot" :class="{ tiny: mini, inspecting: cursor != null }">
     <div class="legend" v-if="!mini">
       <template v-for="(line, j) in lines" :key="line.id">
-        <span v-if="present(legendValue(j))" :style="{ '--series': 'var(--line' + j + ')' }"
+        <span v-if="cursor != null || present(legendValue(j))" :style="{ '--series': 'var(--line' + j + ')' }"
           >{{ line.name }} <b>{{ format(legendValue(j)) }}</b></span
         >
       </template>
@@ -65,8 +69,11 @@ const format = (n) =>
     <svg
       :viewBox="'0 0 500 ' + height"
       preserveAspectRatio="none"
-      @pointermove="!mini && inspect($event)"
-      @pointerleave="pointer = null"
+      @pointerenter="inspect"
+      @pointerdown="inspect"
+      @pointermove="inspect"
+      @pointerleave="cursor = null"
+      @pointercancel="cursor = null"
       aria-hidden="true"
     >
       <template v-if="!mini">
@@ -113,10 +120,10 @@ const format = (n) =>
         />
         <circle v-for="([a, b], i) in c.singles" :key="i" :cx="a" :cy="b" r="2" fill="currentColor" />
       </g>
-      <g v-if="pointer !== null" pointer-events="none">
+      <g v-if="cursor != null" class="crosshair" pointer-events="none">
         <line
-          :x1="x(active)"
-          :x2="x(active)"
+          :x1="position(cursor)"
+          :x2="position(cursor)"
           y1="0"
           :y2="height"
           stroke="currentColor"
@@ -128,7 +135,7 @@ const format = (n) =>
             v-if="valid(series[active])"
             :cx="x(active)"
             :cy="y(series[active])"
-            r="4"
+            :r="mini ? 5 : 4"
             fill="var(--animal-paper)"
             :stroke="'var(--line' + j + ')'"
             stroke-width="2.5"
@@ -138,7 +145,7 @@ const format = (n) =>
       </g>
     </svg>
     <div v-if="!mini" class="axis">
-      <span>{{ stamp(times[0]) }}</span><b>{{ stamp(times[active]) }}</b>
+      <span>{{ stamp(start) }}</span><b>{{ stamp(cursor ?? end) }}</b>
     </div>
   </div>
 </template>

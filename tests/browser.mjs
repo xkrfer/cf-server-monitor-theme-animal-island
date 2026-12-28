@@ -14,6 +14,24 @@ const browser = await chromium.launch(
 const html = readFileSync('dist/index.html', 'utf8')
 const errors = []
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
+async function checkButtonContrast(button) {
+  await button.hover()
+  await button.page().waitForTimeout(400)
+  const ratio = await button.evaluate((el) => {
+    const luminance = (color) => {
+      const [r, g, b] = color.match(/\d+/g).map((n) => {
+        const v = Number(n) / 255
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const style = getComputedStyle(el)
+    const fg = luminance(style.color),
+      bg = luminance(style.backgroundColor)
+    return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05)
+  })
+  assert.ok(ratio >= 4.5, 'Button hover contrast ' + ratio)
+}
 async function run({
   priv = false,
   turn = false,
@@ -123,13 +141,25 @@ async function run({
       let data = response(u)
       if (path === '/api/servers' && multi)
         data.servers = data.servers.slice(secondary ? 3 : 0, secondary ? 6 : 3)
-      if (path === '/api/servers' && !turn) {
-        data.sysConfig.show_three_net_details = true
+      if (path === '/api/servers') {
+        data.sysConfig.show_three_net_details = !turn
+        if (!multi) {
+          data.servers[1].traffic_calc_type = 'ul'
+          data.servers[2].traffic_calc_type = 'dl'
+          Object.assign(data.servers[3], { traffic_calc_type: 'max', price: '', expire_date: 'invalid' })
+          data.servers[4].sysConfig = { show_price: false, show_expire: false, show_tf: false }
+          data.servers[5].net_tx_monthly = null
+        }
         data.servers[0].ping = [
           { ts: 1, ct: null, cu: 0, cm: false },
           { ts: 2, ct: 12, cu: 0, cm: false },
           { ts: 6, ct: null, cu: 40, cm: false },
           { ts: 9, ct: 23, cu: 0, cm: false },
+        ]
+        data.servers[0].loss = [
+          { ts: 1, ct: 0, cu: 0 },
+          { ts: 2, ct: 2.5, cu: 0 },
+          { ts: 9, ct: 1, cu: 0 },
         ]
       }
       if (path === '/api/history/all') {
@@ -163,7 +193,7 @@ async function run({
                 samples: [
                   { ts, data: { cpu: 3, disk_used: 51200, loss_cu: null } },
                   { ts: ts + 1, payload: { cpu: 5 } },
-                  { ts: ts + 2, metrics: { cpu: 87.1 } },
+                  { ts: ts + 2, metrics: { cpu: 87.1, net_tx_monthly: 117 * 1024 ** 3 } },
                 ],
               },
             ],
@@ -286,10 +316,71 @@ async function run({
     )
     assert.equal(challenges, turn ? 1 : 0)
     assert.equal(subs[0].length, 6)
-    assert.equal(await page.locator('.mini').count(), turn ? 0 : 1)
+    assert.equal(await page.locator('.probes').count(), turn ? 0 : 5)
     if (!turn) {
-      assert.equal(await page.locator('.mini svg circle').count(), 2)
-      assert.match(await page.locator('.mini svg g path').last().getAttribute('d'), /^M.*C.*C/)
+      if (!priv) {
+        const mode = page.locator('.actions .icon button')
+        await checkButtonContrast(page.locator('.manage button'))
+        await mode.click()
+        await checkButtonContrast(mode)
+        await checkButtonContrast(page.locator('.manage button'))
+      }
+      const probes = page.locator('.probes').first()
+      const ping = probes.locator('svg').first()
+      assert.equal(await ping.locator('circle').count(), 2)
+      assert.match(await ping.locator('g path').last().getAttribute('d'), /^M.*C.*C/)
+      await ping.scrollIntoViewIfNeeded()
+      await pause(300)
+      const box = await ping.boundingBox()
+      await page.mouse.move(box.x + box.width / 8, box.y + 12)
+      const tip = probes.locator('.tip')
+      await tip.waitFor({ timeout: 2000 })
+      assert.match(await tip.innerText(), /12 ms\s+2\.5%/)
+      assert.equal(await page.locator('.tiny .crosshair').count(), 2)
+      await page.mouse.down()
+      await page.mouse.move(box.x + (box.width * 5) / 8, box.y + 12, { steps: 5 })
+      await page.mouse.up()
+      assert.match(await tip.innerText(), /超时\s+—/)
+      await probes
+        .locator('svg')
+        .last()
+        .hover({ position: { x: 2, y: 12 } })
+      assert.match(await tip.innerText(), /超时\s+0%/)
+      await page.mouse.move(1, 1)
+      assert.equal(await page.locator('.crosshair').count(), 0)
+      const cards = page.locator('.server')
+      const quota = (i) => cards.nth(i).locator('.quota strong').innerText()
+      assert.equal(await quota(0), '327 GB / 2 TB')
+      assert.equal(await quota(1), '40 GB / 200 GB')
+      assert.equal(await quota(2), '160 GB / 500 GB')
+      assert.equal(await quota(3), '229 GB / 1.95 TB')
+      assert.equal(await cards.nth(3).locator('.cost, .expiry').count(), 0)
+      assert.equal(await cards.nth(4).locator('.billing').count(), 0)
+      assert.equal(await quota(5), '1 TB')
+      assert.equal(await cards.nth(5).locator('.expired').innerText(), '已到期')
+      for (const i of [1, 5]) {
+        assert.equal(await cards.nth(i).locator('.free').innerText(), '免费')
+        assert.equal(await cards.nth(i).locator('.countup').count(), 0)
+      }
+      const clock = cards.first().locator('[role=timer] > span:last-child')
+      const before = await clock.textContent()
+      assert.match(before, /^\d+天 \d\d:\d\d:\d\d$/)
+      await page.waitForFunction(
+        (text) => document.querySelector('[role=timer] > span:last-child').textContent !== text,
+        before,
+        { timeout: 4000 },
+      )
+      await cards
+        .first()
+        .locator('.countup [role=status]')
+        .filter({ hasText: '9.90' })
+        .waitFor({ timeout: 3000 })
+      await page.setViewportSize({ width: 320, height: 620 })
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320)
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+      await page.locator('.backtop [role=button]').click({ timeout: 3000 })
+      await page.waitForFunction(() => window.scrollY === 0, null, { timeout: 3000 })
+      await page.setViewportSize({ width: 1360, height: 900 })
     }
     await page.locator('.input input').fill('香港')
     await page.waitForFunction(() => document.querySelectorAll('.server').length === 1)
@@ -304,6 +395,8 @@ async function run({
     }
     await page.locator('.server').first().click()
     await page.locator('.charts .panel').first().waitFor()
+    await page.locator('.server .billing [role=timer]').waitFor({ timeout: 3000 })
+    if (!priv && !turn) await checkButtonContrast(page.getByRole('button', { name: '返回列表' }))
     await page.locator('.connection.live').waitFor()
     assert.deepEqual(connections, ['all', 'node-0'])
     assert.deepEqual(calls.slice(-2).sort(), [
@@ -323,6 +416,18 @@ async function run({
     assert.deepEqual([...new Set(zeroY)], [128])
     await latency.locator('svg').hover()
     assert.equal(await latency.locator('circle[stroke]').count(), 3)
+    const legends = page.locator('.charts .axis b')
+    const hovered = await legends.allTextContents()
+    assert.equal(new Set(hovered).size, 1)
+    assert.equal(await page.locator('.charts .crosshair').count(), hovered.length)
+    const network = page.locator('.charts article').filter({ hasText: '网络速率' })
+    await network.locator('svg').hover({ position: { x: 4, y: 50 } })
+    const moved = await legends.allTextContents()
+    assert.equal(new Set(moved).size, 1)
+    assert.notEqual(moved[0], hovered[0])
+    assert.equal(await latency.locator('circle[stroke]').count(), 3)
+    await page.mouse.move(1, 1)
+    assert.equal(await page.locator('.crosshair').count(), 0)
     assert.ok(
       text.includes('超时') && text.includes('0%') && text.includes('GPU A') && !text.includes('BGP'),
       text,

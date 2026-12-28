@@ -13,7 +13,7 @@ const names = [
 ]
 const groups = ['亚洲', '亚洲', '亚洲', '北美洲', '欧洲', '欧洲']
 const regions = ['HK', 'JP', 'SG', 'US', 'DE', 'GB']
-const sysConfig = { show_three_net_details: false, show_tf: false, show_expire: false, show_price: false }
+const sysConfig = { show_three_net_details: true, show_tf: true, show_expire: true, show_price: true }
 function metric(i, time) {
   const n = time / 18000 + 3 * i
   return {
@@ -22,6 +22,7 @@ function metric(i, time) {
     net_out_speed: i === 5 ? 0 : ((1.4 + Math.sin(n)) * (i + 1) * MiB) / 2,
     ram_used: Math.floor((0.32 + 0.32 * Math.cos(i + 2) ** 2 + 0.03 * Math.sin(n)) * 8192),
     swap_used: Math.floor(220 + 140 * Math.cos(n)),
+    disk_used: [30320, 18400, 48000, 52700, 21900, 16000][i] + Math.round(100 * Math.sin(n / 3)),
     ...(i === 5
       ? {}
       : {
@@ -40,6 +41,12 @@ export function servers() {
   const now = Date.now()
   return names.map((name, i) => {
     const stamp = now - (i === 5 ? 720000 : 2000)
+    const series = (key) =>
+      Array.from({ length: 20 }, (_, j) => {
+        const ts = stamp - (19 - j) * 15000
+        const point = metric(i, ts)
+        return { ts, ct: point[key + '_ct'], cu: point[key + '_cu'], cm: point[key + '_cm'] }
+      })
     return {
       name,
       region: regions[i],
@@ -51,7 +58,6 @@ export function servers() {
       ram_total: 8192,
       swap_total: 2048,
       disk_total: 102400,
-      disk_used: [30320, 18400, 48000, 52700, 21900, 16000][i],
       arch: 'x86_64',
       cpu_info: 'AMD EPYC 7B13',
       cpu_cores: 4,
@@ -64,10 +70,17 @@ export function servers() {
       kernel_version: '6.8.0',
       net_rx: 310000 * MiB,
       net_tx: 250000 * MiB,
+      traffic_limit: ['2048.0', '200.0', '500.0', '2000.0', '10000.0', '1TB'][i],
+      net_tx_monthly: [116, 40, 50, 136, 77, 8][i] * 1024 * MiB,
+      net_rx_monthly: [210, 87, 160, 229, 90, 9][i] * 1024 * MiB,
+      currency: i < 3 ? '¥' : '$',
+      price: ['9.90', '0.00', '31.00', '60.00', '22.00', '0'][i],
+      billing_cycle: i < 2 ? 'month' : 'year',
+      expire_date: new Date(now + [26, 64, 86, 362, 339, -1][i] * 86400000).toISOString().slice(0, 10),
       ...metric(i, stamp),
       sysConfig,
-      ping: [],
-      loss: [],
+      ping: series('ping'),
+      loss: series('loss'),
     }
   })
 }

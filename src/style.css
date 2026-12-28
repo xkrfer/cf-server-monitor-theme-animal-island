@@ -88,6 +88,22 @@ a:focus-visible {
 .ui {
   max-width: 100%;
 }
+.ui button {
+  --animal-bg-color-secondary: var(--animal-track);
+}
+.ui button:active {
+  --animal-text-color: var(--animal-text-color-muted);
+}
+.ui.backtop {
+  display: contents;
+}
+@media (max-width: 768px) {
+  .backtop [role='button'] {
+    right: 6px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    zoom: 0.72;
+  }
+}
 .icon button {
   min-width: 0;
   width: 42px;
@@ -131,7 +147,6 @@ header {
 .rates,
 .rates span,
 .save,
-.extra,
 .notice,
 footer,
 h1 {
@@ -477,7 +492,6 @@ h2 {
 .rates span:last-child {
   color: var(--animal-text-color-secondary);
 }
-.extra,
 .mini,
 .legend,
 .axis,
@@ -486,34 +500,49 @@ h2 {
   color: var(--animal-text-color-secondary);
   font-weight: 700;
 }
-.extra,
 .legend {
   flex-wrap: wrap;
   gap: 6px 14px;
 }
-.mini {
-  display: flex;
+.probes {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   position: relative;
-  gap: 12px;
+  gap: 17px 12px;
 }
 .tip {
-  display: none;
+  display: grid;
+  gap: 4px 12px;
+  align-items: baseline;
+  pointer-events: none;
   position: absolute;
-  right: 0;
-  bottom: 100%;
-  padding: 8px 12px;
+  z-index: 2;
+  inset-inline: -7px;
+  bottom: calc(100% + 6px);
+  padding: 10px 14px;
+  text-align: right;
+  font-size: 13px;
+  color: var(--animal-text-color);
+  box-shadow: var(--animal-shadow-base);
   background: var(--animal-paper);
   border: 1px solid var(--animal-rule);
   border-radius: 16px;
 }
-.mini:hover .tip {
-  display: grid;
-  gap: 4px;
+.tip.below {
+  top: calc(100% + 6px);
+  bottom: auto;
 }
-.tiny {
-  flex: 1;
-  min-width: 0;
+.tip time,
+.tip span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.tip time,
+.tip b {
+  color: var(--animal-text-color-secondary);
 }
 .list {
   gap: 12px;
@@ -613,7 +642,8 @@ dd {
 .legend {
   min-height: 20px;
 }
-.legend span:before {
+.legend span:before,
+.tip span:before {
   content: '';
   display: inline-block;
   background: var(--series);
@@ -631,10 +661,14 @@ dd {
   height: 132px;
   overflow: visible;
   cursor: crosshair;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
 }
 .tiny svg {
   height: 28px;
-  cursor: inherit;
+}
+.plot.inspecting .axis b {
+  color: var(--animal-up);
 }
 .axis {
   justify-content: space-between;

@@ -1,21 +1,9 @@
 <script setup>
 import { computed, ref, watchEffect } from 'vue'
 import { t, sites } from '../utils/config'
-import {
-  bytes,
-  mb,
-  pct,
-  num,
-  valid,
-  uptime,
-  osIcon,
-  online,
-  nodes,
-  probe,
-  present,
-  price,
-} from '../utils/metrics'
+import { bytes, mb, pct, num, valid, uptime, osIcon, online, nodes, probe, present } from '../utils/metrics'
 import Plot from './Plot.vue'
+import Billing from './Billing.vue'
 const p = defineProps({ s: Object, site: Object, index: Number, compact: Boolean, detail: Boolean })
 const portraits = import.meta.glob('../assets/friend*.webp', { eager: true, import: 'default' })
 const portrait = computed(() => portraits['../assets/friend' + (p.index % 9) + '.webp'])
@@ -40,28 +28,48 @@ const gauges = computed(() => [
   [t('内存', 'RAM'), pct(p.s.ram_used, p.s.ram_total), mb(p.s.ram_used) + ' / ' + mb(p.s.ram_total)],
   [t('磁盘', 'Disk'), pct(p.s.disk_used, p.s.disk_total), mb(p.s.disk_used) + ' / ' + mb(p.s.disk_total)],
 ])
+const cursor = ref(null)
+const tipBelow = ref(false)
+const probeNodes = computed(() => nodes(p.site.config).slice(0, 4))
 const paths = computed(() => {
   if (p.compact || p.detail || flags.value.show_three_net_details !== true) return []
-  return ['ping', 'loss'].flatMap((type) => {
-    const points = p.s[type]
-    if (!points?.length) return []
-    const lines = nodes(p.site.config)
-      .slice(0, 4)
-      .filter((n) => points.some((pt) => present(pt[n.id])))
-    return lines.length ? [{ type, points, lines }] : []
-  })
+  return ['ping', 'loss']
+    .flatMap((type) => {
+      if (!Array.isArray(p.s[type])) return []
+      const points = p.s[type]
+        .map((row) => {
+          const ts = Number(row?.ts ?? row?.timestamp)
+          return { ...row, timestamp: ts < 1e10 ? ts * 1000 : ts }
+        })
+        .filter((row) => Number.isFinite(row.timestamp) && row.timestamp > 0)
+        .sort((a, b) => a.timestamp - b.timestamp)
+      const label = type === 'ping' ? t('延迟', 'RTT') : t('丢包', 'Loss')
+      return points.length ? [{ type, label, points }] : []
+    })
+    .filter((path) => path.points.some((row) => probeNodes.value.some((n) => present(row[n.id]))))
 })
+const probeLines = computed(() =>
+  probeNodes.value.filter((n) => paths.value.some((path) => path.points.some((row) => present(row[n.id])))),
+)
+const start = computed(() => Math.min(...paths.value.map((path) => path.points[0].timestamp)))
+const end = computed(() => Math.max(...paths.value.map((path) => path.points.at(-1).timestamp)))
+const preview = computed(() => {
+  const samples = paths.value.map((path) => path.points.find((row) => row.timestamp === cursor.value))
+  return probeLines.value.map(({ id, name }) => ({
+    id,
+    name,
+    values: samples.map((row, i) => probe(row?.[id], paths.value[i].type) || '—'),
+  }))
+})
+let dragStart = null
+function guardClick(event) {
+  if (dragStart != null && Math.abs(event.clientX - dragStart) > 4) event.preventDefault()
+  dragStart = null
+}
 const to = computed(() => ({
   path: '/server/' + encodeURIComponent(p.s.id),
   query: sites.length > 1 ? { site: p.site.index } : {},
 }))
-const extra = computed(() =>
-  [
-    flags.value.show_price && price(p.s),
-    flags.value.show_expire && p.s.expire_date && p.s.expire_date + t(' 到期', ' expiry'),
-    flags.value.show_tf && p.s.traffic_limit && p.s.traffic_limit,
-  ].filter(Boolean),
-)
 </script>
 <template>
   <component
@@ -69,6 +77,7 @@ const extra = computed(() =>
     :to="detail ? undefined : to"
     class="server"
     :class="{ offline: !up }"
+    @dragstart="cursor != null && $event.preventDefault()"
   >
     <div class="identity">
       <img :src="portrait" class="portrait" alt="" />
@@ -107,17 +116,33 @@ const extra = computed(() =>
       >
       <span :title="t('运行时间', 'Uptime')"><Art name="Clock" :size="17" />{{ uptime(s) }}</span>
     </div>
-    <div class="mini" v-for="{ points, lines, type } in paths" :key="type">
-      <span>{{ type === 'ping' ? t('延迟', 'RTT') : t('丢包', 'Loss') }}</span>
-      <Plot :rows="points" :lines="lines" mini />
-      <span class="tip"
-        ><span v-for="n in lines.filter((item) => present(points.at(-1)[item.id]))" :key="n.id"
-          >{{ n.name }} {{ probe(points.at(-1)[n.id], type) }}</span
-        ></span
+    <div
+      v-if="paths.length"
+      class="probes"
+      @pointerenter="tipBelow = $event.currentTarget.getBoundingClientRect().top < 150"
+      @pointerdown="dragStart = $event.clientX"
+      @click="guardClick"
+    >
+      <template v-for="{ points, label, type } in paths" :key="type">
+        <span class="mini">{{ label }}</span>
+        <Plot v-model:cursor="cursor" :start="start" :end="end" :rows="points" :lines="probeLines" mini />
+      </template>
+      <div
+        v-if="cursor != null"
+        class="tip"
+        :class="{ below: tipBelow }"
+        :style="{ gridTemplateColumns: 'minmax(0, 1fr) repeat(' + paths.length + ', auto)' }"
       >
+        <time :title="new Date(cursor).toLocaleString()">{{
+          new Date(cursor).toLocaleTimeString([], { hour12: false })
+        }}</time>
+        <b v-for="{ type, label } in paths" :key="type">{{ label }}</b>
+        <template v-for="(line, j) in preview" :key="line.id">
+          <span :style="{ '--series': 'var(--line' + j + ')' }">{{ line.name }}</span>
+          <strong v-for="(value, k) in line.values" :key="k">{{ value }}</strong>
+        </template>
+      </div>
     </div>
-    <div v-if="extra.length && !compact && !detail" class="extra">
-      <span v-for="x in extra" :key="x">{{ x }}</span>
-    </div>
+    <Billing v-if="!compact" :server="s" :flags="flags" />
   </component>
 </template>

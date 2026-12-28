@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import { t, sites, primary, ranges, jwt, admin } from '../utils/config'
 import { server, history } from '../utils/api'
 import { useFeed, samples } from '../composables/live'
-import { mb, gpu, bytes, nodes, probe, present, valid, price, online } from '../utils/metrics'
+import { mb, gpu, bytes, nodes, probe, present, valid, online } from '../utils/metrics'
 import ServerCard from '../components/ServerCard.vue'
 import Plot from '../components/Plot.vue'
 const route = useRoute(),
@@ -12,6 +12,7 @@ const route = useRoute(),
 const site = sites[Number(route.query.site)] || primary
 const index = Math.max(0, site.list?.servers.findIndex((s) => s.id === id) ?? 0)
 const current = ref(),
+  cursor = ref(null),
   rows = shallowRef([]),
   hours = ref(0.167),
   err = ref(''),
@@ -45,6 +46,7 @@ async function change(v) {
     return
   }
   const ticket = ++serial
+  cursor.value = null
   hours.value = next
   busy.value = true
   err.value = ''
@@ -71,6 +73,7 @@ useFeed(
     if (!active()) return []
     current.value = s
     if (ticket === serial) {
+      cursor.value = null
       busy.value = false
       rows.value = []
       if (result.error) err.value = result.error
@@ -111,9 +114,6 @@ const details = computed(() => {
     [t('标签', 'Tags'), s.tags],
     [t('探针版本', 'Agent'), s.agent_version],
     [t('最近上报', 'Last update'), s.last_updated && new Date(+s.last_updated).toLocaleString()],
-    [t('费用', 'Cost'), flags.show_price && price(s)],
-    [t('到期', 'Expiry'), flags.show_expire && s.expire_date],
-    [t('每月限额', 'Traffic limit'), flags.show_tf && s.traffic_limit],
     [
       t('本月上行 / 下行', 'Monthly up / down'),
       flags.show_tf && [bytes(s.net_tx_monthly), bytes(s.net_rx_monthly)].join(' / '),
@@ -223,7 +223,14 @@ const charts = computed(() => {
       <section class="charts" v-if="!busy">
         <article class="panel" v-for="c in charts" :key="c.name">
           <h2>{{ c.name }}</h2>
-          <Plot :rows="c.rows" :unit="c.unit" :lines="c.lines" />
+          <Plot
+            v-model:cursor="cursor"
+            :start="rows[0].timestamp"
+            :end="rows.at(-1).timestamp"
+            :rows="c.rows"
+            :unit="c.unit"
+            :lines="c.lines"
+          />
         </article>
       </section>
     </template>

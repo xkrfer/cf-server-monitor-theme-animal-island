@@ -90,4 +90,5 @@ function manage() {
       >Powered by CF-Server-Monitor</a
     >
   </footer>
+  <Ui kind="backtop" />
 </template>

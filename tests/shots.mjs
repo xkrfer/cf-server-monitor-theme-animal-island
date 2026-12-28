@@ -14,7 +14,7 @@ try {
   page.on('pageerror', (e) => console.log(e.message))
   await page.goto('http://127.0.0.1:5173/#/')
   const shot = async (name, fullPage = true) => {
-    await page.waitForTimeout(550)
+    await page.waitForTimeout(1200)
     await page.evaluate(() => document.fonts.ready)
     console.log(
       name,
@@ -28,13 +28,18 @@ try {
   }
   await page.locator('a.server').first().waitFor()
   await shot('dashboard')
-  await page.setViewportSize({ width: 390, height: 844 })
+  await page.setViewportSize({ width: 390, height: 952 })
   await shot('mobile', false)
   await page.setViewportSize({ width: 1350, height: 920 })
+  await page.locator('.actions .icon button').click()
+  await page.locator('.probes svg').first().hover({ position: { x: 105, y: 12 } })
+  await shot('probes')
+  await page.locator('.actions .icon button').click()
   await page.locator('a.server').first().click({ timeout: 3000 })
   await shot('detail')
   await page.locator('.actions .icon button').click({ timeout: 3000 })
-  await shot('night', false)
+  await page.locator('.charts .plot svg').nth(2).hover({ position: { x: 160, y: 56 } })
+  await shot('night')
 } finally {
   await browser.close()
 }
