@@ -3,6 +3,7 @@ const valid = (x) => x != null && x !== false && Number.isFinite(Number(x))
 
 export const PROBE_BAR_LIMIT = 20
 export const PROBE_BUCKET_MS = 5 * 60_000
+const MIN_HISTORICAL_GAP_MS = 60_000
 
 // Initial windows may use Unix seconds. Live samples and the chart cursor use milliseconds.
 export function probeTime(row) {
@@ -12,6 +13,25 @@ export function probeTime(row) {
 
 export function probeBucket(ts, bucketMs = PROBE_BUCKET_MS) {
   return Math.floor(ts / bucketMs) * bucketMs
+}
+
+// Adopt the backend's coarser cadence (e.g. 6 min on CF-Server-Monitor) to avoid aliasing gaps.
+export function detectProbeStep(sortedTimes, minStepMs = PROBE_BUCKET_MS) {
+  const gaps = []
+  for (let i = 1; i < sortedTimes.length; i++) {
+    const diff = sortedTimes[i] - sortedTimes[i - 1]
+    if (diff >= MIN_HISTORICAL_GAP_MS) gaps.push(diff)
+  }
+  if (gaps.length < 2) return { stepMs: minStepMs, anchored: false }
+  gaps.sort((a, b) => a - b)
+  const median = gaps[Math.floor((gaps.length - 1) / 2)]
+  const rounded = Math.round(median / 60_000) * 60_000
+  return { stepMs: Math.max(minStepMs, rounded), anchored: true }
+}
+
+function slotPosition(ts, anchor, stepMs) {
+  const tolerance = Math.min(30_000, stepMs * 0.15)
+  return Math.floor((ts - anchor + tolerance) / stepMs)
 }
 
 export function probeStatus(value, type) {
@@ -59,18 +79,36 @@ function latestReading(server, type, id) {
 }
 
 export function probeTimeline(server, probeNodes, limit = PROBE_BAR_LIMIT, bucketMs = PROBE_BUCKET_MS) {
-  const buckets = { ping: new Map(), loss: new Map() }
-  let maxBucket = -Infinity
+  const rawRows = { ping: [], loss: [] }
+  const allTimes = new Set()
 
   for (const type of ['ping', 'loss']) {
     if (!Array.isArray(server?.[type])) continue
     for (const row of server[type]) {
       const ts = probeTime(row)
       if (!Number.isFinite(ts) || ts <= 0) continue
-      const b = probeBucket(ts, bucketMs)
-      if (b > maxBucket) maxBucket = b
-      if (!buckets[type].has(b)) buckets[type].set(b, new Map())
-      const perLine = buckets[type].get(b)
+      rawRows[type].push({ row, ts })
+      allTimes.add(ts)
+    }
+  }
+
+  const sortedTimes = [...allTimes].sort((a, b) => a - b)
+  if (!sortedTimes.length) return { hasPing: false, hasLoss: false, bucketMs, lines: [] }
+
+  const { stepMs, anchored: useAnchored } = detectProbeStep(sortedTimes, bucketMs)
+  const anchor = useAnchored ? sortedTimes[0] : 0
+  const toSlot = (ts) => (useAnchored ? slotPosition(ts, anchor, stepMs) : Math.floor(ts / stepMs))
+  const slotToTs = (idx) => (useAnchored ? anchor + idx * stepMs : idx * stepMs)
+
+  const buckets = { ping: new Map(), loss: new Map() }
+  let maxSlot = -Infinity
+
+  for (const type of ['ping', 'loss']) {
+    for (const { row, ts } of rawRows[type]) {
+      const slot = toSlot(ts)
+      if (slot > maxSlot) maxSlot = slot
+      if (!buckets[type].has(slot)) buckets[type].set(slot, new Map())
+      const perLine = buckets[type].get(slot)
       for (const n of probeNodes) {
         const val = row[n.id]
         if (!present(val)) continue
@@ -80,30 +118,31 @@ export function probeTimeline(server, probeNodes, limit = PROBE_BAR_LIMIT, bucke
     }
   }
 
-  if (!Number.isFinite(maxBucket)) return { hasPing: false, hasLoss: false, bucketMs, lines: [] }
+  if (!Number.isFinite(maxSlot)) return { hasPing: false, hasLoss: false, bucketMs: stepMs, lines: [] }
 
-  const startBucket = maxBucket - (limit - 1) * bucketMs
-  const slots = Array.from({ length: limit }, (_, i) => startBucket + i * bucketMs)
+  const startSlot = maxSlot - (limit - 1)
+  const slots = Array.from({ length: limit }, (_, i) => startSlot + i)
 
   const hasMetric = (type) =>
-    slots.some((b) => {
-      const perLine = buckets[type].get(b)
+    slots.some((slot) => {
+      const perLine = buckets[type].get(slot)
       return perLine && probeNodes.some((n) => perLine.has(n.id))
     })
   const hasPing = hasMetric('ping')
   const hasLoss = hasMetric('loss')
-  if (!hasPing && !hasLoss) return { hasPing: false, hasLoss: false, bucketMs, lines: [] }
+  if (!hasPing && !hasLoss) return { hasPing: false, hasLoss: false, bucketMs: stepMs, lines: [] }
 
   const activeNodes = probeNodes.filter((n) =>
-    slots.some((b) => buckets.ping.get(b)?.has(n.id) || buckets.loss.get(b)?.has(n.id)),
+    slots.some((slot) => buckets.ping.get(slot)?.has(n.id) || buckets.loss.get(slot)?.has(n.id)),
   )
 
   const lines = activeNodes.map(({ id, name }) => {
     const build = (type, other) => {
-      const samples = slots.map((b) => {
-        const cur = summarizeBucket(buckets[type].get(b)?.get(id), type)
-        const pair = summarizeBucket(buckets[other].get(b)?.get(id), other)
-        return { ts: b, endTs: b + bucketMs, value: cur.value, paired: pair.value, status: cur.status }
+      const samples = slots.map((slot) => {
+        const cur = summarizeBucket(buckets[type].get(slot)?.get(id), type)
+        const pair = summarizeBucket(buckets[other].get(slot)?.get(id), other)
+        const startTs = slotToTs(slot)
+        return { ts: startTs, endTs: startTs + stepMs, value: cur.value, paired: pair.value, status: cur.status }
       })
       const live = latestReading(server, type, id)
       const fallback = samples.findLast((s) => s.value !== undefined)?.value
@@ -122,11 +161,11 @@ export function probeTimeline(server, probeNodes, limit = PROBE_BAR_LIMIT, bucke
     }
   })
 
-  return { hasPing, hasLoss, bucketMs, lines }
+  return { hasPing, hasLoss, bucketMs: stepMs, lines }
 }
 
-function compactBucket(rows, bucketStart) {
-  const out = { ts: bucketStart }
+function compactBucket(rows, bucketTs) {
+  const out = { ts: bucketTs }
   for (const id of ['ct', 'cu', 'cm', 'bd']) {
     const vals = []
     let sawFalse = false
@@ -161,24 +200,30 @@ export function appendProbes(server, samples, bucketMs = PROBE_BUCKET_MS, limit 
     for (const [ts, row] of incoming) window.set(ts, { ...window.get(ts), ...row, ts })
     const sorted = [...window.keys()].filter((ts) => ts > 0 && Number.isFinite(ts)).sort((a, b) => a - b)
     if (!sorted.length) continue
-    const latestBucket = probeBucket(sorted.at(-1), bucketMs)
-    const minBucket = latestBucket - (limit - 1) * bucketMs
 
-    const olderByBucket = new Map()
+    const { stepMs, anchored: useAnchored } = detectProbeStep(sorted, bucketMs)
+    const anchor = useAnchored ? sorted[0] : 0
+    const toSlot = (ts) => (useAnchored ? slotPosition(ts, anchor, stepMs) : Math.floor(ts / stepMs))
+    const slotToTs = (idx) => (useAnchored ? anchor + idx * stepMs : idx * stepMs)
+
+    const latestSlot = toSlot(sorted.at(-1))
+    const minSlot = latestSlot - (limit - 1)
+
+    const olderBySlot = new Map()
     const currentRows = []
     for (const ts of sorted) {
-      const b = probeBucket(ts, bucketMs)
-      if (b < minBucket) continue
+      const slot = toSlot(ts)
+      if (slot < minSlot) continue
       const row = window.get(ts)
-      if (b === latestBucket) currentRows.push(row)
+      if (slot === latestSlot) currentRows.push(row)
       else {
-        if (!olderByBucket.has(b)) olderByBucket.set(b, [])
-        olderByBucket.get(b).push(row)
+        if (!olderBySlot.has(slot)) olderBySlot.set(slot, [])
+        olderBySlot.get(slot).push(row)
       }
     }
-    const compacted = [...olderByBucket.entries()]
+    const compacted = [...olderBySlot.entries()]
       .sort(([a], [b]) => a - b)
-      .map(([b, list]) => (list.length === 1 ? list[0] : compactBucket(list, b)))
+      .map(([slot, list]) => (list.length === 1 ? list[0] : compactBucket(list, slotToTs(slot))))
     server[type] = [...compacted, ...currentRows.slice(-120)]
   }
 }

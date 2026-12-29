@@ -165,3 +165,33 @@ test('probe status and 5-minute dual-column timeline bucket ping and loss sample
   assert.equal(data.lines[1].ping.status, 'outage')
   assert.equal(data.lines[1].loss.status, 'outage')
 })
+
+test('6-minute backend cadence aligns all 20 bars without aliasing gaps and survives live updates', () => {
+  const start = 1_798_553_325_646
+  const rows = Array.from({ length: 20 }, (_, i) => ({
+    ts: start + i * 360_018,
+    ct: 100 + i,
+    cu: 80 + i,
+    cm: 60 + i,
+  }))
+  const server = {
+    ping: rows,
+    loss: rows.map(({ ts }) => ({ ts, ct: 0, cu: 0, cm: 0 })),
+  }
+  const nodes = [
+    { id: 'ct', name: '电信' },
+    { id: 'cu', name: '联通' },
+    { id: 'cm', name: '移动' },
+  ]
+  const before = probeTimeline(server, nodes)
+  assert.equal(before.bucketMs, 6 * 60_000)
+  assert.equal(before.lines[0].ping.samples.filter((s) => s.status === 'unknown').length, 0)
+  assert.equal(before.lines[0].loss.samples.filter((s) => s.status === 'unknown').length, 0)
+
+  // Live WS push 3 seconds later stays in the latest 6-minute slot without dropping older slots
+  appendProbes(server, [{ last_updated: rows.at(-1).ts + 3000, ping_ct: 150, loss_ct: 0 }])
+  const after = probeTimeline(server, nodes)
+  assert.equal(after.bucketMs, 6 * 60_000)
+  assert.equal(after.lines[0].ping.samples.filter((s) => s.status === 'unknown').length, 0)
+  assert.equal(after.lines[0].loss.samples.filter((s) => s.status === 'unknown').length, 0)
+})
