@@ -1,0 +1,307 @@
+/* Synced from guokaigdg/animal-island-ui PR #95 (commit 7bcc3fc2) until published to npm. */
+:root {
+  --animal-uptime-operational: var(--animal-success-color, #6fba2c);
+  --animal-uptime-operational-hover: var(--animal-success-color-hover, #85cc45);
+  --animal-uptime-degraded: var(--animal-warning-color, #f5c31c);
+  --animal-uptime-degraded-hover: var(--animal-warning-color-hover, #f7d04a);
+  --animal-uptime-outage: var(--animal-error-color, #e05a5a);
+  --animal-uptime-outage-hover: var(--animal-error-color-hover, #e87878);
+  --animal-uptime-maintenance: var(--animal-primary-color, #19c8b9);
+  --animal-uptime-maintenance-hover: var(--animal-primary-color-hover, #3dd4c6);
+  --animal-uptime-unknown: var(--animal-indicator, #d4c9b4);
+  --animal-uptime-unknown-hover: var(--animal-border-control, #c4b89e);
+  --animal-uptime-tip-bg: var(--animal-paper, #fffdf5);
+  --animal-uptime-tip-border: var(--animal-border-control, var(--animal-rule, #c4b89e));
+  --animal-uptime-tip-shadow: var(--animal-shadow-raised, rgba(61, 52, 40, 0.16));
+  --animal-uptime-body: var(--animal-text-color, #654b37);
+  --animal-uptime-focus: var(--animal-focus-ring, #ffcc00);
+}
+
+:root[data-theme='dark'] {
+  --animal-uptime-operational: #8ad468;
+  --animal-uptime-operational-hover: #a5e685;
+  --animal-uptime-degraded: #f8ca59;
+  --animal-uptime-degraded-hover: #ffdb80;
+  --animal-uptime-outage: #f27c72;
+  --animal-uptime-outage-hover: #ff9c93;
+  --animal-uptime-maintenance: #64dfcd;
+  --animal-uptime-maintenance-hover: #86ebda;
+  --animal-uptime-unknown: #5c6864;
+  --animal-uptime-unknown-hover: #76847e;
+  --animal-uptime-tip-bg: #2a3437;
+  --animal-uptime-tip-border: #5a6660;
+  --animal-uptime-tip-shadow: rgba(12, 16, 18, 0.45);
+  --animal-uptime-body: var(--animal-text-color, #fff1d6);
+  --animal-uptime-focus: #ffd965;
+}
+
+.animal-uptime-bar {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  font-family: var(--animal-font-family);
+  color: var(--animal-uptime-body);
+}
+
+.animal-uptime-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.animal-uptime-track {
+  display: grid;
+  grid-template-columns: repeat(var(--animal-uptime-count), minmax(0, 1fr));
+  width: 100%;
+  column-gap: min(var(--animal-uptime-gap), calc(40% / var(--animal-uptime-count)));
+}
+
+.animal-uptime-size-small {
+  height: var(--animal-uptime-height, 20px);
+  --animal-uptime-gap: 2px;
+}
+
+.animal-uptime-size-middle {
+  height: var(--animal-uptime-height, 28px);
+  --animal-uptime-gap: 3px;
+}
+
+.animal-uptime-size-large {
+  height: var(--animal-uptime-height, 36px);
+  --animal-uptime-gap: 4px;
+}
+
+.animal-uptime-slot {
+  position: relative;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: var(--animal-uptime-radius, 999px);
+  background: var(--animal-uptime-bar-color, var(--animal-uptime-unknown));
+  cursor: default;
+  outline: none;
+  transform-origin: center bottom;
+  transition:
+    transform 0.18s var(--animal-motion-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    background-color 0.18s var(--animal-motion-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    filter 0.18s var(--animal-motion-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    opacity 0.18s var(--animal-motion-ease, cubic-bezier(0.4, 0, 0.2, 1));
+}
+
+.animal-uptime-slot:hover,
+.animal-uptime-slot.animal-uptime-slot-active {
+  transform: scaleY(1.14);
+  filter: brightness(1.06);
+  z-index: 1;
+}
+
+.animal-uptime-slot:focus-visible {
+  outline: 2px solid var(--animal-uptime-focus);
+  outline-offset: 2px;
+  transform: scaleY(1.14);
+  z-index: 2;
+}
+
+.animal-uptime-slot-clickable {
+  cursor: pointer;
+}
+
+.animal-uptime-slot-clickable:active {
+  transform: scaleY(0.96);
+}
+
+.animal-uptime-slot-animated {
+  animation: animal-uptime-rise 0.3s var(--animal-motion-ease, cubic-bezier(0.4, 0, 0.2, 1)) backwards;
+  animation-delay: var(--animal-uptime-delay, 0ms);
+}
+
+@keyframes animal-uptime-rise {
+  from {
+    opacity: 0;
+    transform: scaleY(0.35);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+.animal-uptime-status-operational {
+  --animal-uptime-bar-color: var(--animal-uptime-operational);
+}
+.animal-uptime-status-operational:hover,
+.animal-uptime-status-operational.animal-uptime-slot-active {
+  --animal-uptime-bar-color: var(--animal-uptime-operational-hover);
+}
+
+.animal-uptime-status-degraded {
+  --animal-uptime-bar-color: var(--animal-uptime-degraded);
+}
+.animal-uptime-status-degraded:hover,
+.animal-uptime-status-degraded.animal-uptime-slot-active {
+  --animal-uptime-bar-color: var(--animal-uptime-degraded-hover);
+}
+
+.animal-uptime-status-outage {
+  --animal-uptime-bar-color: var(--animal-uptime-outage);
+}
+.animal-uptime-status-outage:hover,
+.animal-uptime-status-outage.animal-uptime-slot-active {
+  --animal-uptime-bar-color: var(--animal-uptime-outage-hover);
+}
+
+.animal-uptime-status-maintenance {
+  --animal-uptime-bar-color: var(--animal-uptime-maintenance);
+}
+.animal-uptime-status-maintenance:hover,
+.animal-uptime-status-maintenance.animal-uptime-slot-active {
+  --animal-uptime-bar-color: var(--animal-uptime-maintenance-hover);
+}
+
+.animal-uptime-status-unknown {
+  --animal-uptime-bar-color: var(--animal-uptime-unknown);
+}
+.animal-uptime-status-unknown:hover,
+.animal-uptime-status-unknown.animal-uptime-slot-active {
+  --animal-uptime-bar-color: var(--animal-uptime-unknown-hover);
+}
+
+.animal-uptime-tip {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: var(--animal-uptime-tip-left, 50%);
+  transform: var(--animal-uptime-tip-transform, translateX(-50%));
+  z-index: 100;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(260px, 100%);
+  overflow-wrap: anywhere;
+  padding: 7px 11px;
+  background: var(--animal-uptime-tip-bg);
+  border: 2px solid var(--animal-uptime-tip-border);
+  border-radius: 14px;
+  box-shadow: 0 4px 14px 0 var(--animal-uptime-tip-shadow);
+  color: var(--animal-uptime-body);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  animation: animal-uptime-tip-in 0.16s var(--animal-motion-ease, cubic-bezier(0.4, 0, 0.2, 1)) both;
+}
+
+.animal-uptime-tip::after {
+  content: '';
+  position: absolute;
+  bottom: -6px;
+  left: var(--animal-uptime-arrow-left, 50%);
+  width: 8px;
+  height: 8px;
+  background: var(--animal-uptime-tip-bg);
+  border-right: 2px solid var(--animal-uptime-tip-border);
+  border-bottom: 2px solid var(--animal-uptime-tip-border);
+  border-radius: 2px;
+  transform: translateX(-50%) rotate(45deg);
+}
+
+@keyframes animal-uptime-tip-in {
+  from {
+    opacity: 0;
+    margin-bottom: -4px;
+  }
+  to {
+    opacity: 1;
+    margin-bottom: 0;
+  }
+}
+
+.animal-uptime-tip-default {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.animal-uptime-tip-label {
+  color: var(--animal-text-color);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.animal-uptime-tip-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--animal-uptime-body);
+  font-weight: 700;
+}
+
+.animal-uptime-tip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--animal-uptime-bar-color, var(--animal-uptime-unknown));
+}
+
+.animal-uptime-tip-desc {
+  color: var(--animal-text-color-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.animal-uptime-footer {
+  display: flex;
+  align-items: center;
+  gap: min(8px, 3%);
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--animal-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.animal-uptime-footer-label,
+.animal-uptime-footer-summary {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.animal-uptime-footer-summary {
+  color: var(--animal-uptime-body);
+  font-weight: 700;
+}
+
+.animal-uptime-footer-rule {
+  flex: 1 1 0;
+  border-top: 1px dashed var(--animal-rule);
+}
+
+.animal-uptime-empty {
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--animal-track);
+  color: var(--animal-text-color-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animal-uptime-slot,
+  .animal-uptime-slot-animated,
+  .animal-uptime-tip {
+    animation: none;
+    transition: none;
+  }
+
+  .animal-uptime-slot:hover,
+  .animal-uptime-slot.animal-uptime-slot-active,
+  .animal-uptime-slot:focus-visible,
+  .animal-uptime-slot-clickable:active {
+    transform: none;
+  }
+}

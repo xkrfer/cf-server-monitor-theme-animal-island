@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseExpiry, remainingValue, expiryStage } from '../src/utils/billing.js'
 import { sortCards, portraitIndex, shortOsName } from '../src/utils/servers.js'
-import { appendProbes, probeTime } from '../src/utils/probes.js'
+import { PROBE_BAR_LIMIT, PROBE_BUCKET_MS, appendProbes, probeStatus, probeTime, probeTimeline } from '../src/utils/probes.js'
 
 test('OS labels omit versions and codenames while preserving unknown systems', () => {
   for (const [raw, expected] of [
@@ -91,7 +91,7 @@ test('calendar billing counts complete periods, leap years and partial months', 
   assert.equal(remaining('unknown', '2027-01-02', '2027-01-01'), null)
 })
 
-test('probe timestamps merge in order, preserving zeroes, timeouts and missing series', () => {
+test('probe timestamps merge in order, compact older 5-minute buckets and drop beyond 100 minutes', () => {
   const ts = 1_800_000_000_000
   const server = { ping: [{ ts: ts / 1000, ct: 10 }], loss: [] }
   appendProbes(server, [
@@ -105,6 +105,63 @@ test('probe timestamps merge in order, preserving zeroes, timeouts and missing s
   assert.equal(probeTime({ timestamp: ts / 1000 }), ts)
   appendProbes(server, Array.from({ length: 151 }, (_, i) => ({ last_updated: ts + i * 1000, ping_ct: i })))
   assert.equal(server.ping.length, 120)
-  appendProbes(server, [{ last_updated: ts + 500_000, ping_ct: 55 }])
-  assert.deepEqual(server.ping, [{ ts: ts + 500_000, ct: 55 }])
+  appendProbes(server, [{ last_updated: ts + PROBE_BUCKET_MS, ping_ct: 55 }])
+  assert.equal(server.ping.length, 2)
+  assert.equal(server.ping.at(-1).ct, 55)
+  const farFuture = ts + (PROBE_BAR_LIMIT + 5) * PROBE_BUCKET_MS
+  appendProbes(server, [{ last_updated: farFuture, ping_ct: 42 }])
+  assert.deepEqual(server.ping, [{ ts: farFuture, ct: 42 }])
+})
+
+test('probe status and 5-minute dual-column timeline bucket ping and loss samples', () => {
+  assert.equal(PROBE_BUCKET_MS, 5 * 60_000)
+  assert.equal(probeStatus(37, 'ping'), 'operational')
+  assert.equal(probeStatus(163, 'ping'), 'degraded')
+  assert.equal(probeStatus(250, 'ping'), 'outage')
+  assert.equal(probeStatus(null, 'ping'), 'outage')
+  assert.equal(probeStatus(undefined, 'ping'), 'unknown')
+  assert.equal(probeStatus(0, 'loss'), 'operational')
+  assert.equal(probeStatus(2.5, 'loss'), 'degraded')
+  assert.equal(probeStatus(10, 'loss'), 'outage')
+  assert.equal(probeStatus(null, 'loss'), 'outage')
+
+  const bucket = 1_800_000_000
+  const data = probeTimeline(
+    {
+      ping: [
+        { ts: bucket - 900, ct: null, cu: 37, cm: false },
+        { ts: bucket - 600, ct: 160, cu: 40, cm: false },
+        { ts: bucket - 540, ct: 166, cu: 44, cm: false },
+        { ts: bucket, ct: null, cu: 310, cm: false },
+      ],
+      loss: [
+        { ts: bucket - 900, ct: 0, cu: 0 },
+        { ts: bucket - 600, ct: 2.5, cu: 12 },
+      ],
+    },
+    [
+      { id: 'ct', name: '电信' },
+      { id: 'cu', name: '联通' },
+      { id: 'cm', name: '移动' },
+    ],
+  )
+  assert.equal(data.hasPing, true)
+  assert.equal(data.hasLoss, true)
+  assert.deepEqual(data.lines.map((l) => l.id), ['ct', 'cu'])
+  assert.equal(data.lines[0].ping.samples.length, PROBE_BAR_LIMIT)
+  assert.equal(data.lines[0].loss.samples.length, PROBE_BAR_LIMIT)
+  // Last 4 buckets: -15m (outage), -10m (avg 163 -> degraded), -5m (gap -> unknown), 0m (outage)
+  assert.deepEqual(
+    data.lines[0].ping.samples.slice(-4).map((s) => s.status),
+    ['outage', 'degraded', 'unknown', 'outage'],
+  )
+  assert.equal(data.lines[0].ping.samples.at(-3).value, 163)
+  assert.deepEqual(
+    data.lines[0].loss.samples.slice(-4).map((s) => s.status),
+    ['operational', 'degraded', 'unknown', 'unknown'],
+  )
+  assert.equal(data.lines[0].loss.latest, 2.5)
+  assert.equal(data.lines[1].ping.latest, 310)
+  assert.equal(data.lines[1].ping.status, 'outage')
+  assert.equal(data.lines[1].loss.status, 'outage')
 })

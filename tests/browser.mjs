@@ -225,17 +225,17 @@ async function run({
             data.servers[2].sysConfig = { ...data.sysConfig, show_expire: false }
           }
         }
-        const base = Math.floor(Date.now() / 1000) - 9
+        const endBucket = Math.floor(Date.now() / 300_000) * 300
         data.servers[0].ping = [
-          { ts: base + 1, ct: null, cu: 0, cm: false },
-          { ts: base + 2, ct: 12, cu: 0, cm: false },
-          { ts: base + 6, ct: null, cu: 40, cm: false },
-          { ts: base + 9, ct: 23, cu: 0, cm: false },
+          { ts: endBucket - 900, ct: null, cu: 0, cm: false },
+          { ts: endBucket - 600, ct: 12, cu: 0, cm: false },
+          { ts: endBucket - 300, ct: null, cu: 40, cm: false },
+          { ts: endBucket, ct: 23, cu: 0, cm: false },
         ]
         data.servers[0].loss = [
-          { ts: base + 1, ct: 0, cu: 0 },
-          { ts: base + 2, ct: 2.5, cu: 0 },
-          { ts: base + 9, ct: 1, cu: 0 },
+          { ts: endBucket - 900, ct: 0, cu: 0 },
+          { ts: endBucket - 600, ct: 2.5, cu: 0 },
+          { ts: endBucket, ct: 1, cu: 0 },
         ]
         if (features) {
           const nodes = data.servers
@@ -466,10 +466,10 @@ async function run({
       assert.equal(await card(2).locator('.expiry.hot').count(), 1)
       assert.equal(await card(5).locator('.expiry.past').count(), 1)
       assert.ok(await page.locator('.server .ui').count() < 30)
-      assert.equal(await card(59).locator('.tiny svg, [role=timer]').count(), 0)
+      assert.equal(await card(59).locator('.animal-uptime-bar, [role=timer]').count(), 0)
       await card(59).scrollIntoViewIfNeeded()
       await card(59).locator('[role=timer]').waitFor()
-      await card(59).locator('.tiny svg').first().waitFor()
+      await card(59).locator('.animal-uptime-bar').first().waitFor()
       await card(0).locator('[role=timer]').waitFor({ state: 'detached' })
       await card(0).locator('h2').hover()
       await card(0).locator('[role=tooltip]').filter({ hasText: '龘𠮷䶮' }).waitFor()
@@ -549,21 +549,21 @@ async function run({
         type: 'batchUpdate', updates: [{ serverId: 'node-0', samples }],
       }))
       const card = page.locator('a.server').first()
-      const ts = Date.now() + 500
+      const ts = Math.floor(Date.now() / 300_000) * 300_000 + 300_000
       push([
         { ts, data: { ping_ct: 210, loss_ct: 0 } },
-        { ts: ts + 100, data: { ping_ct: 401, loss_ct: 15, cpu: 94.2 } },
+        { ts: ts + 300_000, data: { ping_ct: 401, loss_ct: 15, cpu: 94.2 } },
       ])
       await card.locator('.gauge b').filter({ hasText: '94.2%' }).waitFor()
-      const ping = card.locator('.tiny svg').first()
-      const box = await ping.boundingBox()
-      await ping.hover({ position: { x: box.width - 1, y: 12 } })
-      await card.locator('.tip').filter({ hasText: '401 ms' }).waitFor()
-      assert.match(await card.locator('.tip').innerText(), /401 ms\s+15%/)
+      const pingSlot = card.locator('[data-probe-type="ping"]').first().locator('.animal-uptime-slot').last()
+      await pingSlot.hover()
+      const tip = card.locator('.animal-uptime-tip')
+      await tip.filter({ hasText: '401 ms' }).waitFor()
+      assert.match(await tip.innerText(), /401 ms\s*·\s*丢包 15%/)
       await card.locator('h2').click()
       await page.locator('.detail .server').waitFor()
       await page.locator('.connection.live').waitFor()
-      push([{ ts: Date.now() + 500, data: { cpu: 95.6 } }])
+      push([{ ts: ts + 301_000, data: { cpu: 95.6 } }])
       await page.locator('.detail .gauge b').filter({ hasText: '95.6%' }).waitFor()
       await page.getByRole('button', { name: '返回列表' }).click()
       await card.waitFor()
@@ -666,28 +666,26 @@ async function run({
         assert.match(await page.locator('.manage button').innerText(), /管理后台/)
       }
       const probes = page.locator('.probes').first()
-      const ping = probes.locator('svg').first()
-      assert.equal(await ping.locator('circle').count(), 2)
-      assert.match(await ping.locator('g path').last().getAttribute('d'), /^M.*C.*C/)
-      await ping.scrollIntoViewIfNeeded()
+      assert.equal(await probes.locator('.probe-rows.dual').count(), 1)
+      assert.equal(await probes.locator('.probe-row').count(), 2)
+      const firstPing = probes.locator('.probe-row').first().locator('[data-probe-type="ping"]')
+      const firstLoss = probes.locator('.probe-row').first().locator('[data-probe-type="loss"]')
+      assert.equal(await firstPing.locator('.animal-uptime-slot').count(), 20)
+      assert.equal(await firstLoss.locator('.animal-uptime-slot').count(), 20)
+      await firstPing.scrollIntoViewIfNeeded()
       await pause(300)
-      const box = await ping.boundingBox()
-      await page.mouse.move(box.x + box.width / 8, box.y + 12)
-      const tip = probes.locator('.tip')
+      await firstPing.locator('.animal-uptime-slot').nth(17).hover()
+      const tip = firstPing.locator('.animal-uptime-tip')
       await tip.waitFor({ timeout: 2000 })
-      assert.match(await tip.innerText(), /12 ms\s+2\.5%/)
-      assert.equal(await page.locator('.tiny .crosshair').count(), 2)
-      await page.mouse.down()
-      await page.mouse.move(box.x + (box.width * 5) / 8, box.y + 12, { steps: 5 })
-      await page.mouse.up()
-      assert.match(await tip.innerText(), /超时\s+—/)
-      await probes
-        .locator('svg')
-        .last()
-        .hover({ position: { x: 2, y: 12 } })
-      assert.match(await tip.innerText(), /超时\s+0%/)
+      assert.match(await tip.innerText(), /12 ms\s*·\s*丢包 2\.5%/)
+      await firstPing.locator('.animal-uptime-slot').nth(18).hover()
+      assert.match(await tip.innerText(), /超时\s*·\s*丢包 —/)
+      await firstLoss.locator('.animal-uptime-slot').nth(16).hover()
+      const lossTip = firstLoss.locator('.animal-uptime-tip')
+      await lossTip.waitFor({ timeout: 2000 })
+      assert.match(await lossTip.innerText(), /超时\s*·\s*丢包 0%/)
       await page.mouse.move(1, 1)
-      assert.equal(await page.locator('.crosshair').count(), 0)
+      assert.equal(await page.locator('.animal-uptime-tip').count(), 0)
       const cards = page.locator('.server')
       const quota = (i) => cards.nth(i).locator('.quota strong').innerText()
       assert.equal(await quota(0), '327 GB / 2 TB')
