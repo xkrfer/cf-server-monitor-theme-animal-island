@@ -1,13 +1,14 @@
 import { chromium } from 'playwright-core'
 import { mkdirSync } from 'node:fs'
-mkdirSync('preview', { recursive: true })
+const output = process.argv.includes('--docs') ? 'docs' : 'preview'
+mkdirSync(output, { recursive: true })
 const browser = await chromium.launch(
   process.env.BROWSER_PATH
     ? { executablePath: process.env.BROWSER_PATH }
     : { channel: process.env.BROWSER_CHANNEL || 'msedge' },
 )
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1024 } })
+  const page = await browser.newPage({ viewport: { width: 1760, height: 990 }, locale: 'zh-CN' })
   page.on('console', (msg) => {
     if (['warning', 'error'].includes(msg.type())) console.log(msg.text().slice(0, 300))
   })
@@ -24,19 +25,35 @@ try {
         document.body.innerText.slice(0, 120),
       ]),
     )
-    await page.screenshot({ path: 'preview/' + name + '.png', fullPage, animations: 'disabled' })
+    await page.screenshot({ path: output + '/' + name + '.png', fullPage, animations: 'disabled' })
   }
-  await page.locator('a.server').first().waitFor()
-  await shot('dashboard')
-  await page.setViewportSize({ width: 390, height: 952 })
+  const chooseSort = async (label) => {
+    await page.locator('.sort-select').click()
+    await page.getByRole('option', { name: label, exact: true }).click()
+    await page.mouse.move(0, 0)
+  }
+  await page.locator('.connection.live').waitFor()
+  await page.locator('a.server').nth(5).waitFor()
+  // The store uses a 16:9 thumbnail. Keep the complete grid available in the README.
+  await shot('dashboard', false)
+  await page.setViewportSize({ width: 1440, height: 1024 })
+  await shot('dashboard-full')
+  await page.setViewportSize({ width: 390, height: 1020 })
+  await chooseSort('内存')
+  await page.locator('.sort-direction button').click()
+  await page.mouse.move(0, 0)
   await shot('mobile', false)
   await page.setViewportSize({ width: 1350, height: 920 })
+  await chooseSort('默认排序')
   await page.locator('.theme-switch button').click()
   await page.locator('.probes svg').first().hover({ position: { x: 105, y: 12 } })
+  await page.locator('.probes .tip').waitFor()
   await shot('probes')
   await page.locator('.theme-switch button').click()
   await page.locator('.theme-switch button').click()
-  await page.locator('a.server').first().click({ timeout: 3000 })
+  await page.locator('a.server h2').nth(1).click()
+  await page.mouse.move(0, 0)
+  await page.locator('.charts .plot svg').nth(2).waitFor()
   await shot('detail')
   await page.locator('.theme-switch button').click()
   await page.locator('.charts .plot svg').nth(2).hover({ position: { x: 160, y: 56 } })

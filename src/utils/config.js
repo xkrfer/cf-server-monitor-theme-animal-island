@@ -1,4 +1,4 @@
-import { ref, computed, reactive, watchEffect } from 'vue'
+import { ref, computed, reactive, watch, watchEffect } from 'vue'
 import { LANG_STORAGE_KEY, dict, languages, normalizeLang } from './i18n'
 
 const meta = (name) => document.querySelector('meta[name="' + name + '"]')?.content
@@ -73,7 +73,23 @@ export function cycleTheme() {
 export const dark = computed(() =>
   preference.value === 'auto' ? darkSystem.value : preference.value === 'dark',
 )
+const SORT_STORAGE_KEY = 'island_sort'
 export const filters = reactive({ needle: '', group: '*', sort: 'default', descending: false })
+try {
+  const saved = JSON.parse(localStorage.getItem(SORT_STORAGE_KEY))
+  if (typeof saved?.descending === 'boolean' && ['cpu', 'ram', 'latency', 'expiry', 'value'].includes(saved.sort)) {
+    filters.sort = saved.sort
+    filters.descending = saved.descending
+  }
+} catch {}
+// Search terms and group selections stay in memory for this visit only.
+watch([() => filters.sort, () => filters.descending], ([sort, descending]) => {
+  try {
+    if (sort === 'default') localStorage.removeItem(SORT_STORAGE_KEY)
+    else localStorage.setItem(SORT_STORAGE_KEY, JSON.stringify({ sort, descending }))
+  } catch {}
+})
+
 export const layout = ref('grid')
 export function applyConfig(c) {
   const configured = normalizeLang(c.default_language)

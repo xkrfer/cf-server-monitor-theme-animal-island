@@ -6,9 +6,9 @@
 
 **主题地址**　[https://github.com/yundabei/cf-server-monitor-theme-animal-island/tree/dist](https://github.com/yundabei/cf-server-monitor-theme-animal-island/tree/dist)
 
-![Animal Island · 动森小岛首页，使用本地演示数据](docs/dashboard.png)
+[![动森小岛浅色首页，展示服务器排序、流量进度条和到期预警，使用本地演示数据](docs/dashboard.png)](docs/dashboard-full.png)
 
-[手机端](docs/mobile.png) · [延迟与丢包预览](docs/probes.png) · [服务器详情](docs/detail.png) · [深色模式与图表联动](docs/night.png)
+[完整首页](docs/dashboard-full.png) · [手机端排序](docs/mobile.png) · [延迟与丢包预览](docs/probes.png) · [服务器详情](docs/detail.png) · [深色模式与图表联动](docs/night.png)
 
 Vue 3 负责 Hash 路由、数据和视图，`src/components/Ui.vue` 挂载 React 版 animal-island-ui 的按钮、输入框、选择器、飘带标题、价格滚动（CountUp）、到期倒计时（Countdown）和返回顶部（BackTop）。图标来自 naive-icons。海岸和动物头像是为本主题生成的本地插画。
 
@@ -32,7 +32,8 @@ npm run demo
 默认使用当前站点的 API。直接双击 HTML 或在没有 API 的普通静态服务器上打开，无法获取监控数据。Worker 托管时由后台注入 head、脚本、背景和站点图标。自定义背景会代替默认海岸插画。标题和初始语言优先取站点配置。首次访问默认浅色，可切换为深色或跟随系统。浏览器会记住手动选择的语言和外观。
 
 - 点击服务器进入详情。时间范围默认 10 分钟，长于 24 小时需要登录。在线阈值为 5 分钟。
-- 默认保留后台顺序。可按 CPU、内存使用率、平均延迟、到期时间或剩余价值排序，选择指标后可切换升降序。平均延迟取首页各有效线路的最新读数，忽略超时和禁用线路。剩余价值按币种分组比较，不做汇率换算。缺失或隐藏的指标始终排在末尾。
+- 默认保留后台顺序。可按 CPU、内存使用率、平均延迟、到期时间或剩余价值排序，选择指标后可切换升降序。浏览器会记住本站上次选择的排序指标和方向。选择「默认排序」可清除记忆并恢复后台顺序。刷新后搜索词和分组筛选会重置。
+- 平均延迟取首页各有效线路的最新读数，忽略超时和禁用线路。剩余价值按币种分组比较，不做汇率换算。缺失或隐藏的指标始终排在末尾。
 - 动物头像由服务器 ID 决定。筛选、排序、刷新页面或直接打开详情链接都不会改变头像。多台服务器可能分配到同一只动物。
 - 首页卡片和列表只显示系统简称，如 Debian、Alpine。悬停或在手机上长按系统图标、名称可查看含版本号的全名，搜索支持简称和原始系统信息。详情页直接显示完整名称，无法识别的系统保留原文。
 - 首页延迟和丢包曲线接收 WebSocket 推送，滚动保留最近 5 分钟内各自最新的 120 个采样时刻。移动鼠标可同时查看该节点各线路的数据。详情页历史图表共享时间轴，悬停任一曲线即可查看同一时刻的各项指标。缺失数据用「—」表示，移开鼠标后恢复最新值。
@@ -58,7 +59,9 @@ npm run demo
 
 ## 验证
 
-在没有 API_BASE 的同源构建上运行 `npm test`，默认使用系统 Edge。通过 `BROWSER_CHANNEL` 选择其他 Playwright 浏览器通道，或用 `BROWSER_PATH` 指定 Chromium 可执行文件路径。先启动端口 5173 上的本地 demo，再执行 `node tests/shots.mjs` 可更新预览截图。
+在没有 API_BASE 的同源构建上运行 `npm test`，默认使用系统 Edge。通过 `BROWSER_CHANNEL` 选择其他 Playwright 浏览器通道，或用 `BROWSER_PATH` 指定 Chromium 可执行文件路径。
+
+先在端口 5173 启动本地 demo，再执行 `node tests/shots.mjs` 将截图保存到 `preview/`。执行 `node tests/shots.mjs --docs` 可直接更新 README 的配图。主题商店引用 `main` 分支的 `docs/dashboard.png` 作为 16∶9 封面，完整首页保存在 `docs/dashboard-full.png`。
 
 浏览器测试使用本地 HTTP 和 WebSocket 服务器，模拟认证响应与 Turnstile 回调。正式发布前需要在真实 Worker 后台验证以下组合。
 

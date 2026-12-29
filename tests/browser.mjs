@@ -49,6 +49,7 @@ async function run({
   liveProbes = false,
   features = false,
   osLabels = false,
+  sortMemory = false,
   slow = false,
   brokenAsset = '',
 }) {
@@ -322,6 +323,45 @@ async function run({
       return
     }
     await page.locator('.connection.live').waitFor()
+    if (sortMemory) {
+      const choose = async (label) => {
+        await page.locator('.sort-select').click()
+        await page.getByRole('option', { name: label, exact: true }).click()
+      }
+      const direction = page.locator('.sort-direction button')
+      const first = page.locator('a.server').first()
+      const reload = async () => {
+        await page.reload()
+        await page.locator('.connection.live').waitFor()
+        await page.locator('.sort-select [role=combobox]').waitFor()
+      }
+      assert.equal(await direction.count(), 0)
+      await choose('CPU')
+      await page.locator('.gauge b').filter({ hasText: '87.1%' }).first().waitFor()
+      assert.equal(await direction.getAttribute('aria-label'), '切换为升序')
+      await reload()
+      await first.locator('.gauge b').filter({ hasText: '87.1%' }).waitFor()
+      assert.equal(await direction.getAttribute('aria-label'), '切换为升序')
+      await direction.click()
+      await first.locator('.gauge b').first().filter({ hasText: /^0%$/ }).waitFor()
+      await page.locator('.input input').fill('香港')
+      await reload()
+      assert.equal(await page.locator('.input input').inputValue(), '')
+      assert.equal(await direction.getAttribute('aria-label'), '切换为降序')
+      assert.equal(await first.getAttribute('href'), '#/server/node-5')
+      await choose('默认排序')
+      await reload()
+      assert.equal(await direction.count(), 0)
+      assert.equal(await first.getAttribute('href'), '#/server/node-0')
+      assert.equal(await page.evaluate(() => localStorage.getItem('island_sort')), null)
+      for (const bad of ['{', '{"sort":"unknown","descending":true}', '{"sort":"ram","descending":"no"}']) {
+        await page.evaluate((value) => localStorage.setItem('island_sort', value), bad)
+        await reload()
+        assert.equal(await direction.count(), 0)
+        assert.equal(await first.getAttribute('href'), '#/server/node-0')
+      }
+      return
+    }
     if (osLabels) {
       const full = 'Debian GNU/Linux 12 (bookworm)'
       const card = page.locator('a.server[href="#/server/node-1"]')
@@ -790,6 +830,7 @@ try {
       console.log('PASS', priv ? 'private' : 'public', turn ? 'Turnstile' : 'no Turnstile')
     }
   for (const opts of [
+    { sortMemory: true },
     { osLabels: true },
     { features: true },
     { configRetry: true },
