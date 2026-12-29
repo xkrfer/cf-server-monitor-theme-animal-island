@@ -90,7 +90,8 @@
 }
 
 .animal-uptime-slot:hover,
-.animal-uptime-slot.animal-uptime-slot-active {
+.animal-uptime-slot.animal-uptime-slot-active,
+.animal-uptime-slot.animal-uptime-slot-synced {
   transform: scaleY(1.14);
   filter: brightness(1.06);
   z-index: 1;
@@ -131,7 +132,8 @@
   --animal-uptime-bar-color: var(--animal-uptime-operational);
 }
 .animal-uptime-status-operational:hover,
-.animal-uptime-status-operational.animal-uptime-slot-active {
+.animal-uptime-status-operational.animal-uptime-slot-active,
+.animal-uptime-status-operational.animal-uptime-slot-synced {
   --animal-uptime-bar-color: var(--animal-uptime-operational-hover);
 }
 
@@ -139,7 +141,8 @@
   --animal-uptime-bar-color: var(--animal-uptime-degraded);
 }
 .animal-uptime-status-degraded:hover,
-.animal-uptime-status-degraded.animal-uptime-slot-active {
+.animal-uptime-status-degraded.animal-uptime-slot-active,
+.animal-uptime-status-degraded.animal-uptime-slot-synced {
   --animal-uptime-bar-color: var(--animal-uptime-degraded-hover);
 }
 
@@ -147,7 +150,8 @@
   --animal-uptime-bar-color: var(--animal-uptime-outage);
 }
 .animal-uptime-status-outage:hover,
-.animal-uptime-status-outage.animal-uptime-slot-active {
+.animal-uptime-status-outage.animal-uptime-slot-active,
+.animal-uptime-status-outage.animal-uptime-slot-synced {
   --animal-uptime-bar-color: var(--animal-uptime-outage-hover);
 }
 
@@ -155,7 +159,8 @@
   --animal-uptime-bar-color: var(--animal-uptime-maintenance);
 }
 .animal-uptime-status-maintenance:hover,
-.animal-uptime-status-maintenance.animal-uptime-slot-active {
+.animal-uptime-status-maintenance.animal-uptime-slot-active,
+.animal-uptime-status-maintenance.animal-uptime-slot-synced {
   --animal-uptime-bar-color: var(--animal-uptime-maintenance-hover);
 }
 
@@ -163,7 +168,8 @@
   --animal-uptime-bar-color: var(--animal-uptime-unknown);
 }
 .animal-uptime-status-unknown:hover,
-.animal-uptime-status-unknown.animal-uptime-slot-active {
+.animal-uptime-status-unknown.animal-uptime-slot-active,
+.animal-uptime-status-unknown.animal-uptime-slot-synced {
   --animal-uptime-bar-color: var(--animal-uptime-unknown-hover);
 }
 
@@ -300,6 +306,7 @@
 
   .animal-uptime-slot:hover,
   .animal-uptime-slot.animal-uptime-slot-active,
+  .animal-uptime-slot.animal-uptime-slot-synced,
   .animal-uptime-slot:focus-visible,
   .animal-uptime-slot-clickable:active {
     transform: none;

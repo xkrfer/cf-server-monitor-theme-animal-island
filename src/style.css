@@ -742,7 +742,8 @@ h2 {
   opacity: 0.45;
 }
 .probe-uptime .animal-uptime-status-unknown:hover,
-.probe-uptime .animal-uptime-status-unknown.animal-uptime-slot-active {
+.probe-uptime .animal-uptime-status-unknown.animal-uptime-slot-active,
+.probe-uptime .animal-uptime-status-unknown.animal-uptime-slot-synced {
   opacity: 1;
 }
 @container (max-width: 280px) {

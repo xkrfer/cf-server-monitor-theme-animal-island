@@ -60,6 +60,7 @@ export function UptimeBar({
   statusLabels,
   onItemClick,
   onActiveChange,
+  highlightedKey = null,
   emptyText = '暂无状态记录',
   animated = true,
   className,
@@ -81,6 +82,7 @@ export function UptimeBar({
 
   const keys = items.map(itemKey)
   const activeIndex = activeKey === null ? -1 : keys.indexOf(activeKey)
+  const syncedKey = highlightedKey == null ? null : `key:${highlightedKey}`
   const rovingIndex = rovingKey === null ? 0 : keys.indexOf(rovingKey)
 
   useIsomorphicLayoutEffect(() => {
@@ -282,6 +284,7 @@ export function UptimeBar({
               const statusText = resolveStatusText(item.status)
               const isActive = activeIndex === index
               const key = keys[index]
+              const isSynced = !isActive && syncedKey !== null && key === syncedKey
               const delayMs =
                 animated && items.length > 1 ? Math.round((MAX_STAGGER_MS * index) / (items.length - 1)) : 0
               const barStyle = {
@@ -300,6 +303,7 @@ export function UptimeBar({
                   'animal-uptime-slot',
                   !item.color && STATUS_CLASS[item.status],
                   isActive && 'animal-uptime-slot-active',
+                  isSynced && 'animal-uptime-slot-synced',
                   onItemClick && 'animal-uptime-slot-clickable',
                   animated && 'animal-uptime-slot-animated',
                 ),

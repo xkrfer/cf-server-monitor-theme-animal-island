@@ -88,6 +88,7 @@ function ProbeGrid({ data, labels, dateLocale, animated }) {
         size: 'small',
         items,
         animated,
+        highlightedKey: active && active.type !== type ? active.ts : null,
         statusLabels: labels.status,
         'aria-label': `${line.name} ${metricLabel}`,
         onActiveChange: (item) => {
