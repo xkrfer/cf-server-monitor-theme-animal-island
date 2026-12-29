@@ -1,3 +1,11 @@
+<script>
+// Build the shared list once, keeping friend10 after friend9.
+const files = import.meta.glob('../assets/friend*.webp', { eager: true, import: 'default' })
+const portraits = Object.keys(files)
+  .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+  .map((path) => files[path])
+</script>
+
 <script setup>
 import { computed, ref, watchEffect } from 'vue'
 import { t, localeInfo, sites } from '../utils/config'
@@ -10,8 +18,7 @@ import Billing from './Billing.vue'
 const p = defineProps({ s: Object, site: Object, compact: Boolean, detail: Boolean })
 const card = ref()
 const near = useNearScreen(card, p.detail)
-const portraits = import.meta.glob('../assets/friend*.webp', { eager: true, import: 'default' })
-const portrait = computed(() => portraits['../assets/friend' + portraitIndex(p.s.id) + '.webp'])
+const portrait = computed(() => portraits[portraitIndex(p.s.id, portraits.length)])
 const os = computed(() => typeof p.s.os === 'string' ? p.s.os.trim() : '')
 const osName = computed(() => p.detail ? os.value : shortOsName(os.value))
 const detailStatus = ref(false)

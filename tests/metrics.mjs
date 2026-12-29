@@ -46,7 +46,17 @@ test('sort uses percentages and valid samples, keeping ties stable and missing v
   assert.deepEqual(order('ram', false), [1, 0, 3, 2])
   assert.deepEqual(order('latency', false), [2, 0, 1, 3])
   assert.deepEqual(order('default', false), [0, 1, 2, 3])
-  assert.equal(new Set(cards.map(({ s }) => portraitIndex(s.id))).size, 4)
+})
+
+test('server IDs select every available avatar independently of list order', () => {
+  const ids = Array.from({ length: 60 }, (_, i) => 'node-' + i)
+  for (const count of [9, 24, 25]) {
+    const indexes = ids.map((id) => portraitIndex(id, count))
+    assert.equal(new Set(indexes).size, count)
+    assert.ok(indexes.every((i) => Number.isInteger(i) && i >= 0 && i < count))
+    assert.deepEqual(ids.toReversed().map((id) => portraitIndex(id, count)), indexes.toReversed())
+  }
+  assert.equal(portraitIndex(123, 25), portraitIndex('123', 25))
 })
 
 test('billing sort respects hidden fields and separates currencies', () => {

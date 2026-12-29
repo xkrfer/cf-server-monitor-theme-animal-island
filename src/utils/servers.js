@@ -29,10 +29,10 @@ export function shortOsName(os) {
   return osNames.find(([pattern]) => pattern.test(name))?.[1] ?? name
 }
 
-export function portraitIndex(id) {
+export function portraitIndex(id, count) {
   let hash = 0
   for (const c of String(id)) hash = (Math.imul(hash, 31) + c.codePointAt(0)) >>> 0
-  return hash % 9
+  return hash % count
 }
 
 function number(value) {

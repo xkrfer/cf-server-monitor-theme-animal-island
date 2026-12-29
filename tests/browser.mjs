@@ -14,6 +14,52 @@ const browser = await chromium.launch(
 const html = readFileSync('dist/index.html', 'utf8')
 const errors = []
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
+async function checkPortraits(cards) {
+  const report = await cards.locator('.portrait').evaluateAll(async (images) => {
+    const distinct = new Map(images.map((img) => [img.src, img]))
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 192
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    const problems = []
+    for (const [url, img] of distinct) {
+      await img.decode()
+      if (img.naturalWidth !== 192 || img.naturalHeight !== 192) problems.push('size: ' + url)
+      ctx.clearRect(0, 0, 192, 192)
+      ctx.drawImage(img, 0, 0)
+      const rgba = ctx.getImageData(0, 0, 192, 192).data
+      const mask = new Uint8Array(192 * 192)
+      // All four edges need a transparent margin. Ignore faint anti-aliasing in the silhouette.
+      for (let i = 0; i < mask.length; i++) {
+        const x = i % 192, y = Math.floor(i / 192)
+        const alpha = rgba[i * 4 + 3]
+        if (alpha && (x < 16 || x >= 176 || y < 16 || y >= 176)) {
+          problems.push('margin: ' + url)
+          break
+        }
+        if (alpha >= 90) mask[i] = 1
+      }
+      // Flood-fill the face. A neighbour left behind by a crop is a disconnected fragment.
+      const seed = mask.indexOf(1)
+      if (seed < 0) {
+        problems.push('empty: ' + url)
+        continue
+      }
+      const stack = [seed]
+      mask[seed] = 0
+      while (stack.length) {
+        const i = stack.pop()
+        for (const offset of [-193, -192, -191, -1, 1, 191, 192, 193]) {
+          if (!mask[i + offset]) continue
+          mask[i + offset] = 0
+          stack.push(i + offset)
+        }
+      }
+      if (mask.includes(1)) problems.push('fragment: ' + url)
+    }
+    return { count: distinct.size, problems }
+  })
+  assert.deepEqual(report, { count: 25, problems: [] })
+}
 async function checkButtonContrast(button) {
   await button.hover()
   await button.page().waitForTimeout(400)
@@ -406,6 +452,7 @@ async function run({
       const card = (i) => page.locator('a.server[href="#/server/node-' + i + '"]')
       await card(0).locator('[role=timer]').waitFor()
       assert.equal(await cards.count(), 60)
+      await checkPortraits(cards)
       assert.equal(await card(0).locator('h2').textContent(), '龘𠮷䶮 · 霞ヶ関')
       assert.equal(await card(0).locator('.region').textContent(), '鄠邑')
       assert.equal(await card(0).locator('.grp').textContent(), '瓯海')
