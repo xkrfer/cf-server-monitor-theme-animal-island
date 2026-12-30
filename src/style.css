@@ -444,6 +444,10 @@ h1 small {
 .input {
   width: 225px;
 }
+/* The search component already provides a localized clear button. */
+.input input[type='search']::-webkit-search-cancel-button {
+  display: none;
+}
 .select {
   width: 144px;
 }
