@@ -2,7 +2,7 @@
   "name": "cf-server-monitor-theme-animal-island",
   "description": "Animal Island · 动森小岛，一款基于 Animal Island UI 的 CF-Server-Monitor 第三方主题。",
   "repository": "github:yundabei/cf-server-monitor-theme-animal-island",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "license": "MIT-0",
   "private": true,
   "type": "module",
@@ -16,7 +16,7 @@
     "test": "node --test tests/metrics.mjs && node tests/browser.mjs"
   },
   "dependencies": {
-    "animal-island-ui": "^4.1.2",
+    "animal-island-ui": "^4.2.0",
     "classnames": "^2.5.1",
     "naive-icons": "^1.19.0",
     "react": "^19.3.1",
